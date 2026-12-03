@@ -9,27 +9,52 @@
 ========================================================= */
 .wtl-hero {
     position: relative;
-    margin: 0 -28px 20px;
-    padding: 22px 28px 74px;
+    margin: 0 -28px 0;
+    padding: 28px 28px 116px;
+    min-height: 270px;
     overflow: hidden;
-    background: linear-gradient(90deg, #F4F8FC 0%, #EBF2FA 52%, rgba(235, 242, 250, 0.65) 100%);
-    border-bottom: 1px solid #DCE7F3;
+    background: #F4F7FB;
 }
 
 .wtl-hero-bg {
     position: absolute;
     top: 0;
     right: 0;
-    bottom: 0;
-    width: 50%;
-    background-image: url('/images/hero-banner-p611.jpg?v=3');
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    background-position: right center;
-    opacity: 0.55;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.65) 28%, rgba(0, 0, 0, 1) 70%);
-    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.65) 28%, rgba(0, 0, 0, 1) 70%);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 28%, black 58%, black 100%);
+    mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 28%, black 58%, black 100%);
+}
+
+@media (min-width: 768px) {
+    .wtl-hero-bg {
+        width: 58%;
+    }
+}
+
+@media (min-width: 1024px) {
+    .wtl-hero-bg {
+        width: 55%;
+    }
+}
+
+.wtl-hero-bg img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    opacity: 0.85;
+    display: block;
+}
+
+.wtl-hero-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, #f4f7fb 0%, rgba(244, 247, 251, 0.35) 22%, transparent 48%);
+    pointer-events: none;
+    z-index: 1;
 }
 
 .wtl-hero-top {
@@ -137,7 +162,7 @@
 .wtl-kpi-grid {
     position: relative;
     z-index: 3;
-    margin-top: -48px;
+    margin-top: -82px;
     margin-bottom: 18px;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -372,6 +397,7 @@
     width: 100%;
     border-collapse: collapse;
     text-align: left;
+    table-layout: fixed;
 }
 
 .wtl-table thead tr {
@@ -407,8 +433,8 @@
 }
 
 .wtl-table td {
-    padding: 13px 16px;
-    font-size: 13px;
+    padding: 8px 12px;
+    font-size: 12px;
     vertical-align: middle;
     color: #1E293B;
 }
@@ -431,7 +457,9 @@
     gap: 9px;
     font-weight: 600;
     color: #334155;
-    white-space: nowrap;
+    white-space: normal;
+    /* allow wrap */
+    word-break: break-word;
 }
 
 .wtl-vendor-badge {
@@ -455,6 +483,74 @@
 }
 
 /* Content Type Pill */
+.wtl-type-pill {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Column width adjustments */
+.wtl-table th:nth-child(1),
+.wtl-table td:nth-child(1) {
+    /* No */
+    width: 40px;
+    min-width: 40px;
+}
+
+.wtl-table th:nth-child(2),
+.wtl-table td:nth-child(2) {
+    /* Document No */
+    width: 120px;
+    min-width: 120px;
+}
+
+.wtl-table th:nth-child(3),
+.wtl-table td:nth-child(3) {
+    /* Vendor */
+    width: 140px;
+    min-width: 140px;
+}
+
+.wtl-table th:nth-child(4),
+.wtl-table td:nth-child(4) {
+    /* Title */
+    width: auto;
+}
+
+.wtl-table th:nth-child(5),
+.wtl-table td:nth-child(5) {
+    /* Content */
+    width: 100px;
+    min-width: 100px;
+}
+
+.wtl-table th:nth-child(6),
+.wtl-table td:nth-child(6) {
+    /* Rack */
+    width: 80px;
+    min-width: 80px;
+}
+
+.wtl-table th:nth-child(7),
+.wtl-table td:nth-child(7) {
+    /* Notes */
+    width: 120px;
+    min-width: 120px;
+}
+
+.wtl-table th:nth-child(8),
+.wtl-table td:nth-child(8) {
+    /* Action */
+    width: 100px;
+    min-width: 100px;
+}
+
+/* Title text wrapping */
+.wtl-doc-title {
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.3;
+}
+
 .wtl-type-pill {
     display: inline-flex;
     align-items: center;
@@ -616,8 +712,8 @@
     }
 
     .wtl-hero {
-        margin: 0 -14px 18px;
-        padding: 20px 14px 64px;
+        margin: 0 -14px 0;
+        padding: 20px 14px 96px;
     }
 
     .wtl-kpi-grid {

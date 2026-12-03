@@ -3,14 +3,17 @@
 @section('title', 'Library Electrical P611')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=6">
 @endpush
 
 @section('content')
 <div class="wtl-page">
     <!-- HERO HEADER -->
     <header class="wtl-hero">
-        <div class="wtl-hero-bg"></div>
+        <div class="wtl-hero-bg">
+            <img src="{{ asset('images/hero-banner-p611.jpg') }}?v=3" alt="Indocement Workshop P611" class="w-full h-full object-cover object-center">
+        </div>
+        <div class="wtl-hero-overlay pointer-events-none"></div>
 
         <div class="wtl-hero-top">
             <div>
@@ -54,6 +57,20 @@
             </div>
         </div>
     </header>
+
+    @if (session('success') || session('status'))
+        <div style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
+            <i class="fas fa-check-circle" style="color: #059669; font-size: 16px;"></i>
+            <span>{{ session('success') ?? session('status') }}</span>
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #FDE68A; background: #FFFBEB; color: #92400E; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
+            <i class="fas fa-exclamation-triangle" style="color: #D97706; font-size: 16px;"></i>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
 
     <!-- 3 SUMMARY KPI CARDS -->
     <section class="wtl-kpi-grid">
@@ -166,102 +183,122 @@
         </div>
 
         <!-- TABLE -->
-        <div class="wtl-table-wrap">
-            <table class="wtl-table">
-                <thead>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-[#103766] text-white text-[11px] uppercase tracking-wider">
                     <tr>
-                        <th>No</th>
-                        <th>Document No</th>
-                        <th>Vendor</th>
-                        <th>Title</th>
-                        <th>Content</th>
-                        <th>Rack</th>
-                        <th>Notes</th>
-                        <th>Action</th>
+                        <th class="py-3 px-4 font-semibold w-12">No</th>
+                        <th class="py-3 px-4 font-semibold w-28 max-w-[110px]">Document Number</th>
+                        <th class="py-3 px-4 font-semibold w-[26%] min-w-[260px]">Document Title</th>
+                        <th class="py-3 px-4 font-semibold w-[20%] min-w-[190px]">Vendor</th>
+                        <th class="py-3 px-4 font-semibold">Content</th>
+                        <th class="py-3 px-4 font-semibold w-24 max-w-[96px]">Rack Location</th>
+                        <th class="py-3 px-4 font-semibold">Notes</th>
+                        <th class="py-3 pl-4 pr-5 font-semibold text-center whitespace-nowrap">Action</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
                     @forelse($documents as $doc)
                         @php
                             $rawContent = trim((string) ($doc->content ?? ''));
-                            $typeClass = match (strtolower($rawContent)) {
-                                'drawing' => 'wtl-type-drawing',
-                                'manual' => 'wtl-type-manual',
-                                default => 'wtl-type-datasheet',
-                            };
-                            $typeIcon = match (strtolower($rawContent)) {
-                                'drawing' => 'fa-drafting-compass',
-                                'manual' => 'fa-book-open',
-                                default => 'fa-file-invoice',
-                            };
-                            $displayNo = is_numeric($doc->no)
-                                ? str_pad((string) $doc->no, 2, '0', STR_PAD_LEFT)
-                                : ($doc->no ?: '-');
+                            $displayType = $rawContent !== '' ? $rawContent : $doc->display_content;
                         @endphp
-                        <tr>
-                            <td class="wtl-col-no">{{ $displayNo }}</td>
-                            <td class="wtl-doc-no">{{ $doc->document_no }}</td>
-                            <td>
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-3.5 px-4 font-semibold text-slate-400">
+                                {{ str_pad(($documents->firstItem() ?? 1) + $loop->index, 2, '0', STR_PAD_LEFT) }}
+                            </td>
+                            <td class="py-3.5 px-4 font-bold text-[#0F294A] whitespace-nowrap w-28 max-w-[110px]">
+                                {{ $doc->document_no }}
+                            </td>
+                            <td class="py-3.5 px-4 font-medium text-slate-800 w-[26%] min-w-[260px]">
+                                {{ $doc->title ?: '-' }}
+                            </td>
+                            <td class="py-3.5 px-4 w-[20%] min-w-[190px]">
                                 @if($doc->vendor)
-                                    <span class="wtl-vendor-cell">
-                                        <span class="wtl-vendor-badge">{{ $doc->vendor_code }}</span>
-                                        <span>{{ $doc->vendor }}</span>
-                                    </span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                            {{ $doc->vendor_code }}
+                                        </span>
+                                        <span class="font-medium text-slate-700">{{ $doc->vendor }}</span>
+                                    </div>
                                 @else
-                                    <span class="wtl-notes">-</span>
+                                    <span class="text-slate-400">-</span>
                                 @endif
                             </td>
-                            <td class="wtl-doc-title">{{ $doc->title ?: '-' }}</td>
-                            <td>
-                                @if($rawContent !== '')
-                                    <span class="wtl-type-pill {{ $typeClass }}">
-                                        <i class="fas {{ $typeIcon }}" style="font-size:10.5px;"></i>
-                                        <span>{{ $rawContent }}</span>
-                                    </span>
-                                @else
-                                    <span class="wtl-notes">-</span>
-                                @endif
+                            <td class="py-3.5 px-4 text-slate-600">
+                                {{ $doc->content ?: '-' }}
                             </td>
-                            <td>
+                            <td class="py-3.5 px-4 whitespace-nowrap">
                                 @if($doc->rack)
                                     <a
                                         href="{{ route('dashboard', array_filter(['search' => $search, 'vendor' => $vendorFilter, 'type' => $typeFilter, 'rack' => $doc->rack])) }}"
-                                        class="wtl-rack-pill"
-                                        style="text-decoration:none;"
+                                        class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
                                         title="Filter hanya dokumen di {{ $doc->rack }}"
                                     >
                                         {{ $doc->rack }}
                                     </a>
                                 @else
-                                    <span class="wtl-notes">-</span>
+                                    <span class="text-slate-400">-</span>
                                 @endif
                             </td>
-                            <td class="wtl-notes">{{ $doc->notes ?: '-' }}</td>
-                            <td>
-                                <div class="wtl-actions">
+                            <td class="py-3.5 px-4 text-slate-500 max-w-[180px]">
+                                {{ $doc->notes ?: '-' }}
+                            </td>
+                            <td class="py-3.5 pl-4 pr-5 text-center whitespace-nowrap">
+                                <div class="inline-flex items-center justify-center gap-1.5">
                                     <button
                                         type="button"
-                                        class="wtl-act-btn wtl-act-view"
                                         title="View Document Details"
-                                        onclick="openDocModal('{{ e($doc->document_no) }}', '{{ e($doc->vendor ?? '-') }}', '{{ e($doc->title ?? '-') }}', '{{ e($rawContent !== '' ? $rawContent : $doc->display_content) }}', '{{ e($doc->rack ?? '-') }}', '{{ e($doc->notes ?? '-') }}')"
+                                        data-doc-no="{{ $doc->document_no }}"
+                                        data-vendor="{{ $doc->vendor ?? '-' }}"
+                                        data-title="{{ $doc->title ?? '-' }}"
+                                        data-content="{{ $displayType }}"
+                                        data-rack="{{ $doc->rack ?? '-' }}"
+                                        data-notes="{{ $doc->notes ?? '-' }}"
+                                        data-file-name="{{ $doc->file_path ? basename($doc->file_path) : '' }}"
+                                        data-view-url="{{ $doc->file_path ? route('documents.view', $doc->id) : '' }}"
+                                        data-download-url="{{ $doc->file_path ? route('documents.download', $doc->id) : '' }}"
+                                        data-edit-url="{{ route('documents.edit', $doc->id) }}"
+                                        onclick="openDocModalFromButton(this)"
+                                        class="w-7 h-7 rounded-lg border border-blue-200/70 bg-blue-50 text-blue-600 hover:bg-blue-100 inline-flex items-center justify-center transition"
                                     >
-                                        <i class="far fa-eye"></i>
+                                        <i class="far fa-eye text-[11px]"></i>
                                     </button>
-                                    <button type="button" class="wtl-act-btn" title="Download">
-                                        <i class="fas fa-download"></i>
-                                    </button>
-                                    <button type="button" class="wtl-act-btn" title="More options">
-                                        <i class="fas fa-ellipsis-h"></i>
+                                    @if($doc->file_path)
+                                        <a
+                                            href="{{ route('documents.download', $doc->id) }}"
+                                            title="Download File"
+                                            class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition"
+                                        >
+                                            <i class="fas fa-download text-[11px]"></i>
+                                        </a>
+                                    @else
+                                        <button
+                                            type="button"
+                                            title="No file attached"
+                                            disabled
+                                            class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-400 opacity-45 cursor-not-allowed inline-flex items-center justify-center"
+                                        >
+                                            <i class="fas fa-download text-[11px]"></i>
+                                        </button>
+                                    @endif
+                                    <button
+                                        type="button"
+                                        title="More options"
+                                        onclick="openFloatingActionMenu(event, this, '{{ route('documents.edit', $doc->id) }}', '{{ route('documents.destroy', $doc->id) }}', '{{ e($doc->document_no) }}', '{{ e($doc->title ?? '-') }}')"
+                                        class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition"
+                                    >
+                                        <i class="fas fa-ellipsis-h text-[11px]"></i>
                                     </button>
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" style="text-align:center;padding:36px 20px;color:#64748B;">
-                                <i class="far fa-folder-open" style="font-size:24px;margin-bottom:8px;display:block;color:#94A3B8;"></i>
-                                <strong>No matching documents found.</strong><br>
-                                <span style="font-size:12px;">Try adjusting your search keywords or rack location filter.</span>
+                            <td colspan="8" class="py-12 px-6 text-center text-slate-500">
+                                <i class="far fa-folder-open text-2xl text-slate-300 mb-2 block"></i>
+                                <div class="font-semibold text-slate-700">No matching documents found.</div>
+                                <div class="text-xs text-slate-400 mt-1">Try adjusting your search keywords or rack location filter.</div>
                             </td>
                         </tr>
                     @endforelse
@@ -354,8 +391,36 @@
                     <div style="font-weight:700;color:#1E293B;margin-top:3px;" id="modalDocNotes"></div>
                 </div>
             </div>
+
+            <!-- Document File / Attachment -->
+            <div style="background:#F8FAFC;padding:12px 14px;border-radius:12px;border:1px solid #E2E8F0;">
+                <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Document File / Attachment</div>
+                <div id="modalFileAttached" style="display:none;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <span style="width:28px;height:28px;border-radius:8px;background:#EFF6FF;color:#1D68C4;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                            <i class="far fa-file-pdf" style="font-size:13px;"></i>
+                        </span>
+                        <span id="modalFileName" style="font-weight:700;color:#0F294A;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                    </div>
+                    <span style="padding:3px 8px;border-radius:999px;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;font-size:11px;font-weight:700;flex-shrink:0;">Attached</span>
+                </div>
+                <div id="modalFileEmpty" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <span style="color:#64748B;font-size:12.5px;">No digital file attached yet</span>
+                    <a id="modalAttachFileLink" href="#" style="color:#2563EB;font-weight:700;font-size:12px;text-decoration:none;white-space:nowrap;">
+                        <i class="fas fa-paperclip" style="margin-right:4px;"></i>Upload / Attach File
+                    </a>
+                </div>
+            </div>
         </div>
-        <div style="padding:14px 22px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;">
+        <div style="padding:14px 22px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            <a id="modalViewPdfBtn" href="#" target="_blank" rel="noopener" style="display:none;align-items:center;gap:6px;padding:9px 15px;border-radius:10px;background:#2563EB;color:#FFFFFF;font-weight:700;font-size:12.5px;text-decoration:none;">
+                <i class="fas fa-external-link-alt" style="font-size:11px;"></i>
+                <span>Open / View PDF</span>
+            </a>
+            <a id="modalDownloadBtn" href="#" style="display:none;align-items:center;gap:6px;padding:9px 14px;border-radius:10px;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;font-weight:700;font-size:12.5px;text-decoration:none;">
+                <i class="fas fa-download" style="font-size:11px;"></i>
+                <span>Download File</span>
+            </a>
             <button type="button" onclick="closeDocModal()" style="padding:9px 18px;border-radius:10px;border:0;background:#133B6E;color:#FFFFFF;font-weight:700;font-size:12.5px;cursor:pointer;">
                 Close
             </button>
@@ -363,14 +428,106 @@
     </div>
 </div>
 
+<!-- SHARED FLOATING ACTION DROPDOWN -->
+<div
+    id="floatingActionMenu"
+    class="hidden fixed bg-white rounded-xl shadow-lg border border-slate-200 w-44 py-1.5"
+    style="z-index: 9999;"
+>
+    <a
+        id="floatingEditLink"
+        href="#"
+        class="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+    >
+        <i class="fas fa-pen text-slate-400 w-3.5"></i>
+        <span>Edit Document</span>
+    </a>
+    <div class="border-t border-slate-100 my-1"></div>
+    <button
+        id="floatingDeleteBtn"
+        type="button"
+        class="w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+    >
+        <i class="fas fa-trash-alt w-3.5"></i>
+        <span>Delete Document</span>
+    </button>
+</div>
+
+<!-- DELETE CONFIRMATION MODAL -->
+<div id="deleteDocModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+        <div class="p-6">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-exclamation-triangle text-lg"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Delete Document?</h3>
+                    <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                        You are about to permanently delete
+                        <strong id="deleteModalDocNo" class="text-slate-900"></strong>
+                        (<span id="deleteModalDocTitle" class="text-slate-800"></span>).
+                    </p>
+                    <p class="mt-2 text-xs text-red-600 font-medium">
+                        Warning: Deleting this record will also remove its row from Google Sheets.
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button
+                type="button"
+                onclick="closeDeleteModal()"
+                class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+                Cancel
+            </button>
+            <form id="deleteDocForm" method="POST" action="">
+                @csrf
+                @method('DELETE')
+                <button
+                    type="submit"
+                    class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm"
+                >
+                    Delete Document
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
-    function openDocModal(docNo, vendor, title, content, rack, notes) {
-        document.getElementById('modalDocNo').textContent = docNo;
-        document.getElementById('modalDocTitle').textContent = title;
-        document.getElementById('modalDocVendor').textContent = vendor;
-        document.getElementById('modalDocContent').textContent = content;
-        document.getElementById('modalDocRack').textContent = 'Rack ' + rack;
-        document.getElementById('modalDocNotes').textContent = notes;
+    function openDocModalFromButton(btn) {
+        const d = btn.dataset;
+        document.getElementById('modalDocNo').textContent = d.docNo || '-';
+        document.getElementById('modalDocTitle').textContent = d.title || '-';
+        document.getElementById('modalDocVendor').textContent = d.vendor || '-';
+        document.getElementById('modalDocContent').textContent = d.content || '-';
+        document.getElementById('modalDocRack').textContent = 'Rack ' + (d.rack || '-');
+        document.getElementById('modalDocNotes').textContent = d.notes || '-';
+
+        const attachedBox = document.getElementById('modalFileAttached');
+        const emptyBox = document.getElementById('modalFileEmpty');
+        const viewBtn = document.getElementById('modalViewPdfBtn');
+        const downloadBtn = document.getElementById('modalDownloadBtn');
+        const attachLink = document.getElementById('modalAttachFileLink');
+
+        if (d.fileName && d.viewUrl) {
+            document.getElementById('modalFileName').textContent = d.fileName;
+            attachedBox.style.display = 'flex';
+            emptyBox.style.display = 'none';
+            viewBtn.href = d.viewUrl;
+            viewBtn.style.display = 'inline-flex';
+            downloadBtn.href = d.downloadUrl;
+            downloadBtn.style.display = 'inline-flex';
+        } else {
+            attachedBox.style.display = 'none';
+            emptyBox.style.display = 'flex';
+            attachLink.href = d.editUrl || '#';
+            viewBtn.style.display = 'none';
+            downloadBtn.style.display = 'none';
+        }
+
         document.getElementById('docDetailModal').style.display = 'flex';
     }
 
@@ -378,8 +535,70 @@
         document.getElementById('docDetailModal').style.display = 'none';
     }
 
-    function openAddModal() {
-        alert('Fitur Add Document siap kita kembangkan di tahap berikutnya setelah Dashboard selesai.');
+    let activeActionTrigger = null;
+
+    function closeFloatingActionMenu() {
+        const menu = document.getElementById('floatingActionMenu');
+        if (menu) {
+            menu.classList.add('hidden');
+        }
+        activeActionTrigger = null;
     }
+
+    function openFloatingActionMenu(event, buttonEl, editUrl, deleteUrl, docNo, title) {
+        event.stopPropagation();
+        const menu = document.getElementById('floatingActionMenu');
+        const isOpenForSame = !menu.classList.contains('hidden') && activeActionTrigger === buttonEl;
+
+        if (isOpenForSame) {
+            closeFloatingActionMenu();
+            return;
+        }
+
+        document.getElementById('floatingEditLink').href = editUrl;
+        document.getElementById('floatingDeleteBtn').onclick = function () {
+            openDeleteModal(deleteUrl, docNo, title);
+        };
+
+        menu.classList.remove('hidden');
+        const rect = buttonEl.getBoundingClientRect();
+        const menuWidth = menu.offsetWidth || 176;
+        const menuHeight = menu.offsetHeight || 88;
+
+        const left = Math.max(8, rect.right - menuWidth);
+        const top = (window.innerHeight - rect.bottom < 120)
+            ? Math.max(8, rect.top - menuHeight - 6)
+            : rect.bottom + 6;
+
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+        activeActionTrigger = buttonEl;
+    }
+
+    function openDeleteModal(actionUrl, docNo, title) {
+        closeFloatingActionMenu();
+        document.getElementById('deleteDocForm').action = actionUrl;
+        document.getElementById('deleteModalDocNo').textContent = docNo;
+        document.getElementById('deleteModalDocTitle').textContent = title;
+        document.getElementById('deleteDocModal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteDocModal').classList.add('hidden');
+    }
+
+    document.addEventListener('click', function () {
+        closeFloatingActionMenu();
+    });
+
+    window.addEventListener('scroll', closeFloatingActionMenu, true);
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            closeFloatingActionMenu();
+            closeDeleteModal();
+            closeDocModal();
+        }
+    });
 </script>
 @endsection

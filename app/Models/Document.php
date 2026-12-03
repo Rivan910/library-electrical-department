@@ -12,8 +12,14 @@ class Document extends Model
         'document_no',
         'vendor',
         'title',
+        'type',
+        'date',
         'content',
+        'category',
         'rack',
+        'physical_location',
+        'revision',
+        'file_path',
         'notes',
     ];
 

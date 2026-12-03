@@ -1,0 +1,685 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Document;
+use App\Services\LibrarySheetSyncService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\RedirectResponse;
+use Throwable;
+
+class DocumentController extends Controller
+{
+    private function getDistinctVendors()
+    {
+        return Document::whereNotNull('vendor')
+            ->where('vendor', '!=', '')
+            ->distinct()
+            ->orderBy('vendor')
+            ->pluck('vendor');
+    }
+
+    /**
+     * Build dynamic list of document types starting with core defaults
+     * merged case-insensitively with distinct non-empty types in the database.
+     */
+    public static function getDistinctDocumentTypes(): array
+    {
+        $defaults = ['Drawing', 'Electrical Doc', 'Parts List'];
+
+        $dbTypes = Document::query()
+            ->whereNotNull('type')
+            ->where('type', '!=', '')
+            ->distinct()
+            ->orderBy('type')
+            ->pluck('type')
+            ->all();
+
+        $dbContents = Document::query()
+            ->whereNotNull('content')
+            ->where('content', '!=', '')
+            ->distinct()
+            ->orderBy('content')
+            ->pluck('content')
+            ->all();
+
+        $merged = [];
+        $seen = [];
+
+        foreach (array_merge($defaults, $dbTypes, $dbContents) as $raw) {
+            $value = trim((string) $raw);
+            if ($value === '') {
+                continue;
+            }
+            $lower = strtolower($value);
+            if ($lower === 'specification' || isset($seen[$lower])) {
+                continue;
+            }
+            $seen[$lower] = true;
+            $merged[] = $value;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Browse documents grouped by physical rack location (R-01 through R-12).
+     */
+    public function browseByRack(Request $request)
+    {
+        $rackCodes = array_map(fn ($i) => sprintf('R-%02d', $i), range(1, 12));
+        $requestedRack = strtoupper(trim((string) $request->input('rack', 'R-01')));
+        $selectedRack = in_array($requestedRack, $rackCodes, true) ? $requestedRack : 'R-01';
+
+        $totalByRack = Document::query()
+            ->selectRaw('rack, COUNT(*) as total')
+            ->whereIn('rack', $rackCodes)
+            ->groupBy('rack')
+            ->pluck('total', 'rack');
+
+        $unavailableByRack = Document::query()
+            ->selectRaw('rack, COUNT(*) as total')
+            ->whereIn('rack', $rackCodes)
+            ->whereNotNull('notes')
+            ->where(function (Builder $q) {
+                $q->where('notes', 'like', '%rusak%')
+                    ->orWhere('notes', 'like', '%hilang%')
+                    ->orWhere('notes', 'like', '%damaged%')
+                    ->orWhere('notes', 'like', '%missing%')
+                    ->orWhere('notes', 'like', '%tidak tersedia%')
+                    ->orWhere('notes', 'like', '%dipinjam%')
+                    ->orWhere('notes', 'like', '%borrowed%');
+            })
+            ->groupBy('rack')
+            ->pluck('total', 'rack');
+
+        $rackStats = [];
+        foreach ($rackCodes as $code) {
+            $total = (int) ($totalByRack[$code] ?? 0);
+            $unavailable = (int) ($unavailableByRack[$code] ?? 0);
+            $rackStats[] = [
+                'code' => $code,
+                'total_documents' => $total,
+                'unavailable_documents' => $unavailable,
+                'available_documents' => max(0, $total - $unavailable),
+                'needs_attention' => $unavailable > 0,
+            ];
+        }
+
+        $selectedRackInfo = collect($rackStats)->firstWhere('code', $selectedRack);
+
+        $search = trim((string) $request->input('search', ''));
+        $typeFilter = trim((string) $request->input('type', ''));
+        $vendorFilter = trim((string) $request->input('vendor', ''));
+
+        $query = Document::query()
+            ->where('rack', $selectedRack)
+            ->orderByRaw('LENGTH(document_no) ASC, document_no ASC, id ASC');
+
+        if ($vendorFilter !== '') {
+            $query->where('vendor', $vendorFilter);
+        }
+
+        if ($typeFilter !== '') {
+            $query->where(function (Builder $q) use ($typeFilter) {
+                $q->where('content', $typeFilter);
+
+                $lower = strtolower($typeFilter);
+                if ($lower === 'drawing') {
+                    $q->orWhere('title', 'like', '%DRAWING%');
+                } elseif ($lower === 'electrical doc') {
+                    $q->orWhere('title', 'like', '%ELECTRICAL%');
+                } elseif ($lower === 'parts list') {
+                    $q->orWhere('title', 'like', '%PART%')->orWhere('title', 'like', '%LIST%');
+                } elseif ($lower === 'manual') {
+                    $q->orWhere('title', 'like', '%MANUAL%')->orWhere('title', 'like', '%INSTRUCTION%');
+                } elseif ($lower === 'datasheet') {
+                    $q->orWhere('title', 'like', '%DATASHEET%')->orWhere('title', 'like', '%DATA SHEET%');
+                }
+            });
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('document_no', 'like', $like)
+                    ->orWhere('title', 'like', $like)
+                    ->orWhere('vendor', 'like', $like)
+                    ->orWhere('content', 'like', $like)
+                    ->orWhere('notes', 'like', $like);
+            });
+        }
+
+        $documents = $query->paginate(15)->withQueryString();
+        $vendors = $this->getDistinctVendors();
+        $types = self::getDistinctDocumentTypes();
+
+        return view('documents.racks', [
+            'rackStats' => $rackStats,
+            'selectedRack' => $selectedRack,
+            'selectedRackInfo' => $selectedRackInfo,
+            'documents' => $documents,
+            'vendors' => $vendors,
+            'types' => $types,
+            'documentTypes' => $types,
+            'search' => $search,
+            'typeFilter' => $typeFilter,
+            'vendorFilter' => $vendorFilter,
+        ]);
+    }
+
+    /**
+     * Build the filtered base query for Analytics & Reports exports.
+     */
+    private function buildReportQuery(Request $request): array
+    {
+        $dateRange = trim((string) $request->input('date_range', 'all'));
+        $vendorFilter = trim((string) $request->input('vendor', ''));
+        $typeFilter = trim((string) $request->input('document_type', ''));
+        $rackFilter = trim((string) $request->input('rack', ''));
+
+        $query = Document::query();
+
+        if ($dateRange === '7_days') {
+            $query->where('created_at', '>=', now()->subDays(7));
+        } elseif ($dateRange === '30_days') {
+            $query->where('created_at', '>=', now()->subDays(30));
+        } elseif ($dateRange === 'this_month') {
+            $query->whereYear('created_at', now()->year)
+                ->whereMonth('created_at', now()->month);
+        } elseif ($dateRange === 'this_year') {
+            $query->whereYear('created_at', now()->year);
+        } else {
+            $dateRange = 'all';
+        }
+
+        if ($vendorFilter !== '') {
+            $query->where('vendor', $vendorFilter);
+        }
+
+        if ($rackFilter !== '') {
+            $query->where('rack', $rackFilter);
+        }
+
+        if ($typeFilter !== '') {
+            $query->where(function (Builder $q) use ($typeFilter) {
+                $q->where('type', $typeFilter)
+                    ->orWhere('content', $typeFilter);
+
+                $lower = strtolower($typeFilter);
+                if ($lower === 'drawing') {
+                    $q->orWhere('title', 'like', '%DRAWING%');
+                } elseif ($lower === 'electrical doc') {
+                    $q->orWhere('title', 'like', '%ELECTRICAL%');
+                } elseif ($lower === 'parts list') {
+                    $q->orWhere('title', 'like', '%PART%')->orWhere('title', 'like', '%LIST%');
+                }
+            });
+        }
+
+        return [
+            'query' => $query,
+            'dateRange' => $dateRange,
+            'vendorFilter' => $vendorFilter,
+            'typeFilter' => $typeFilter,
+            'rackFilter' => $rackFilter,
+        ];
+    }
+
+    private function applyUnavailableScope(Builder $query): Builder
+    {
+        return $query->whereNotNull('notes')
+            ->where(function (Builder $q) {
+                $q->where('notes', 'like', '%rusak%')
+                    ->orWhere('notes', 'like', '%hilang%')
+                    ->orWhere('notes', 'like', '%damaged%')
+                    ->orWhere('notes', 'like', '%missing%')
+                    ->orWhere('notes', 'like', '%tidak tersedia%')
+                    ->orWhere('notes', 'like', '%dipinjam%')
+                    ->orWhere('notes', 'like', '%borrowed%');
+            });
+    }
+
+    private function isDocumentUnavailable(Document $doc): bool
+    {
+        $notes = strtolower((string) ($doc->notes ?? ''));
+        if ($notes === '') {
+            return false;
+        }
+
+        foreach (['rusak', 'hilang', 'damaged', 'missing', 'tidak tersedia', 'dipinjam', 'borrowed'] as $keyword) {
+            if (str_contains($notes, $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function buildFilterSummary(array $filters): string
+    {
+        $parts = [];
+        $dateLabels = [
+            '7_days' => 'Last 7 Days',
+            '30_days' => 'Last 30 Days',
+            'this_month' => 'This Month',
+            'this_year' => 'This Year',
+        ];
+        if (isset($dateLabels[$filters['dateRange']])) {
+            $parts[] = 'Date: ' . $dateLabels[$filters['dateRange']];
+        }
+        if ($filters['vendorFilter'] !== '') {
+            $parts[] = 'Vendor: ' . $filters['vendorFilter'];
+        }
+        if ($filters['typeFilter'] !== '') {
+            $parts[] = 'Type: ' . $filters['typeFilter'];
+        }
+        if ($filters['rackFilter'] !== '') {
+            $parts[] = 'Rack: ' . $filters['rackFilter'];
+        }
+
+        return count($parts) > 0 ? implode(' • ', $parts) : 'All documents - Unfiltered';
+    }
+
+    /**
+     * Display the Reports & Analytics Overview dashboard.
+     */
+    public function reports(Request $request)
+    {
+        $filterData = $this->buildReportQuery($request);
+        /** @var Builder $baseQuery */
+        $baseQuery = $filterData['query'];
+
+        $totalDocuments = (clone $baseQuery)->count();
+        $unavailableDocuments = $this->applyUnavailableScope((clone $baseQuery))->count();
+        $availableDocuments = max(0, $totalDocuments - $unavailableDocuments);
+
+        $availablePercent = $totalDocuments > 0 ? round(($availableDocuments / $totalDocuments) * 100, 1) : 0;
+        $unavailablePercent = $totalDocuments > 0 ? round(($unavailableDocuments / $totalDocuments) * 100, 1) : 0;
+
+        $totalRacks = (clone $baseQuery)
+            ->whereNotNull('rack')
+            ->where('rack', '!=', '')
+            ->distinct('rack')
+            ->count('rack');
+
+        $documentsWithFile = (clone $baseQuery)
+            ->whereNotNull('file_path')
+            ->where('file_path', '!=', '')
+            ->count();
+
+        // Group filtered documents by display type
+        $allFiltered = (clone $baseQuery)->get(['id', 'type', 'content', 'title', 'vendor', 'rack', 'notes']);
+        $typeCounts = [];
+        foreach ($allFiltered as $doc) {
+            $label = trim((string) ($doc->type ?: $doc->display_content));
+            if ($label === '' || $label === '-') {
+                $label = 'Other';
+            }
+            $typeCounts[$label] = ($typeCounts[$label] ?? 0) + 1;
+        }
+        arsort($typeCounts);
+
+        $byType = [];
+        foreach ($typeCounts as $label => $count) {
+            $byType[] = [
+                'label' => $label,
+                'count' => $count,
+                'percent' => $totalDocuments > 0 ? round(($count / $totalDocuments) * 100, 1) : 0,
+            ];
+        }
+
+        // Top vendors
+        $vendorRows = (clone $baseQuery)
+            ->selectRaw('vendor, COUNT(*) as total')
+            ->whereNotNull('vendor')
+            ->where('vendor', '!=', '')
+            ->groupBy('vendor')
+            ->orderByDesc('total')
+            ->get();
+
+        $totalVendorsCount = $vendorRows->count();
+        $byVendor = $vendorRows->take(6)->map(fn ($row) => [
+            'vendor' => $row->vendor,
+            'count' => (int) $row->total,
+        ])->values()->all();
+
+        // Availability stats
+        $availabilityStats = [
+            'available' => ['count' => $availableDocuments, 'percent' => $availablePercent],
+            'unavailable' => ['count' => $unavailableDocuments, 'percent' => $unavailablePercent],
+        ];
+
+        // Racks R-01 through R-12
+        $rackCodes = array_map(fn ($i) => sprintf('R-%02d', $i), range(1, 12));
+        $rackCountsRaw = (clone $baseQuery)
+            ->selectRaw('rack, COUNT(*) as total')
+            ->whereIn('rack', $rackCodes)
+            ->groupBy('rack')
+            ->pluck('total', 'rack');
+
+        $byRack = [];
+        foreach ($rackCodes as $code) {
+            $byRack[] = [
+                'code' => $code,
+                'count' => (int) ($rackCountsRaw[$code] ?? 0),
+            ];
+        }
+
+        $recentDocuments = (clone $baseQuery)
+            ->latest('id')
+            ->take(6)
+            ->get()
+            ->map(function (Document $doc) {
+                $doc->is_unavailable = $this->isDocumentUnavailable($doc);
+                return $doc;
+            });
+
+        $vendors = $this->getDistinctVendors();
+        $documentTypes = self::getDistinctDocumentTypes();
+        $activeFilterSummary = $this->buildFilterSummary($filterData);
+
+        return view('documents.reports', [
+            'dateRange' => $filterData['dateRange'],
+            'vendorFilter' => $filterData['vendorFilter'],
+            'typeFilter' => $filterData['typeFilter'],
+            'rackFilter' => $filterData['rackFilter'],
+            'activeFilterSummary' => $activeFilterSummary,
+            'totalDocuments' => $totalDocuments,
+            'availableDocuments' => $availableDocuments,
+            'unavailableDocuments' => $unavailableDocuments,
+            'availablePercent' => $availablePercent,
+            'totalRacks' => $totalRacks,
+            'documentsWithFile' => $documentsWithFile,
+            'byType' => $byType,
+            'byVendor' => $byVendor,
+            'totalVendorsCount' => $totalVendorsCount,
+            'availabilityStats' => $availabilityStats,
+            'byRack' => $byRack,
+            'recentDocuments' => $recentDocuments,
+            'vendors' => $vendors,
+            'documentTypes' => $documentTypes,
+            'racks' => $rackCodes,
+        ]);
+    }
+
+    /**
+     * Render a clean print-ready PDF report reflecting current filters.
+     */
+    public function exportReportsPdf(Request $request)
+    {
+        $filterData = $this->buildReportQuery($request);
+        /** @var Builder $baseQuery */
+        $baseQuery = $filterData['query'];
+
+        $documents = (clone $baseQuery)
+            ->orderByRaw('LENGTH(document_no) ASC, document_no ASC, id ASC')
+            ->get()
+            ->map(function (Document $doc) {
+                $doc->is_unavailable = $this->isDocumentUnavailable($doc);
+                return $doc;
+            });
+
+        $totalDocuments = $documents->count();
+        $unavailableDocuments = $documents->where('is_unavailable', true)->count();
+        $availableDocuments = max(0, $totalDocuments - $unavailableDocuments);
+
+        return view('documents.reports-print', [
+            'documents' => $documents,
+            'totalDocuments' => $totalDocuments,
+            'availableDocuments' => $availableDocuments,
+            'unavailableDocuments' => $unavailableDocuments,
+            'activeFilterSummary' => $this->buildFilterSummary($filterData),
+        ]);
+    }
+
+    /**
+     * Download a CSV spreadsheet of the filtered report records.
+     */
+    public function exportReportsExcel(Request $request)
+    {
+        $filterData = $this->buildReportQuery($request);
+        $documents = (clone $filterData['query'])
+            ->orderByRaw('LENGTH(document_no) ASC, document_no ASC, id ASC')
+            ->get();
+
+        $filename = 'library-reports-' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($documents) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM for clean Excel opening
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, [
+                'Document Number',
+                'Document Title',
+                'Vendor',
+                'Document Type',
+                'Rack Location',
+                'Date Added',
+                'Status',
+            ]);
+
+            foreach ($documents as $doc) {
+                $docType = trim((string) ($doc->type ?: $doc->display_content));
+                $status = $this->isDocumentUnavailable($doc) ? 'Unavailable' : 'Available';
+                $dateAdded = $doc->created_at ? $doc->created_at->format('Y-m-d') : ($doc->date ?? '-');
+
+                fputcsv($handle, [
+                    $doc->document_no,
+                    $doc->title ?: '-',
+                    $doc->vendor ?: '-',
+                    $docType !== '' ? $docType : '-',
+                    $doc->rack ?: '-',
+                    $dateAdded,
+                    $status,
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new document.
+     */
+    public function create()
+    {
+        $vendors = $this->getDistinctVendors();
+        $documentTypes = self::getDistinctDocumentTypes();
+
+        return view('documents.create', compact('vendors', 'documentTypes'));
+    }
+
+    /**
+     * Show the form for editing an existing document.
+     */
+    public function edit(Document $document)
+    {
+        $vendors = $this->getDistinctVendors();
+        $documentTypes = self::getDistinctDocumentTypes();
+
+        return view('documents.edit', compact('document', 'vendors', 'documentTypes'));
+    }
+
+    /**
+     * Store a newly created document in storage.
+     */
+    public function store(Request $request, LibrarySheetSyncService $syncService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'document_no'       => 'required|string|max:255',
+            'title'             => 'required|string|max:255',
+            'vendor'            => 'required|string|max:255',
+            'document_type'     => 'required_without:type|nullable|string|max:100',
+            'type'              => 'required_without:document_type|nullable|string|max:100',
+            'date'              => 'required|date',
+            'rack'              => 'required|string|max:100',
+            'physical_location' => 'nullable|string|max:255',
+            'revision'          => 'nullable|string|max:255',
+            'content'           => 'nullable|string|max:255',
+            'notes'             => 'nullable|string|max:500',
+            'file'              => 'nullable|file|mimes:pdf,docx,xlsx|max:51200', // 50 MB
+        ]);
+
+        $docType = trim((string) ($validated['document_type'] ?? $validated['type'] ?? ''));
+
+        // Handle file upload if present
+        $filePath = null;
+        if ($request->hasFile('file')) {
+            $filePath = $request->file('file')->store('documents', 'public');
+        }
+
+        $document = Document::create([
+            'document_no'       => $validated['document_no'],
+            'title'             => $validated['title'],
+            'type'              => $docType,
+            'date'              => $validated['date'],
+            'vendor'            => $validated['vendor'],
+            'content'           => ($validated['content'] ?? null) ?: $docType,
+            'rack'              => $validated['rack'],
+            'physical_location' => ($validated['physical_location'] ?? null) ?: null,
+            'revision'          => ($validated['revision'] ?? null) ?: null,
+            'notes'             => ($validated['notes'] ?? null) ?: null,
+            'file_path'         => $filePath,
+        ]);
+
+        try {
+            $syncService->appendDocument($document);
+        } catch (Throwable $e) {
+            return redirect()->route('library.index')
+                ->with('warning', 'Saved to database, but failed to sync to Google Sheets: ' . $e->getMessage());
+        }
+
+        return redirect()->route('library.index')
+            ->with('success', 'Document successfully saved to the library!');
+    }
+
+    /**
+     * Update an existing document in storage and sync to Google Sheets.
+     */
+    public function update(Request $request, Document $document, LibrarySheetSyncService $syncService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'document_no'       => 'required|string|max:255',
+            'title'             => 'required|string|max:255',
+            'vendor'            => 'required|string|max:255',
+            'document_type'     => 'nullable|string|max:100',
+            'type'              => 'nullable|string|max:100',
+            'revision'          => 'nullable|string|max:255',
+            'document_date'     => 'nullable|date',
+            'date'              => 'nullable|date',
+            'rack'              => 'required|string|max:100',
+            'physical_location' => 'nullable|string|max:255',
+            'content'           => 'nullable|string|max:255',
+            'notes'             => 'nullable|string|max:500',
+            'file'              => 'nullable|file|mimes:pdf,docx,xlsx|max:51200',
+        ]);
+
+        $originalDocumentNo = $document->document_no;
+        $originalTitle = $document->title;
+
+        $docType = trim((string) ($validated['document_type'] ?? $validated['type'] ?? $document->type ?? ''));
+        $docDate = $validated['document_date'] ?? $validated['date'] ?? $document->date;
+
+        $filePath = $document->file_path;
+        if ($request->hasFile('file')) {
+            if ($filePath && Storage::disk('public')->exists($filePath)) {
+                Storage::disk('public')->delete($filePath);
+            }
+            $filePath = $request->file('file')->store('documents', 'public');
+        }
+
+        $document->update([
+            'document_no'       => $validated['document_no'],
+            'title'             => $validated['title'],
+            'vendor'            => $validated['vendor'],
+            'type'              => $docType !== '' ? $docType : null,
+            'revision'          => ($validated['revision'] ?? null) ?: null,
+            'date'              => $docDate ?: null,
+            'content'           => ($validated['content'] ?? null) ?: null,
+            'rack'              => $validated['rack'],
+            'physical_location' => ($validated['physical_location'] ?? null) ?: null,
+            'notes'             => ($validated['notes'] ?? null) ?: null,
+            'file_path'         => $filePath,
+        ]);
+
+        try {
+            $syncService->updateDocument($document, $originalDocumentNo, $originalTitle);
+        } catch (Throwable $e) {
+            return redirect()->route('library.index')
+                ->with('warning', 'Updated in database, but failed to sync to Google Sheets: ' . $e->getMessage());
+        }
+
+        return redirect()->route('library.index')
+            ->with('success', 'Document successfully updated in the library!');
+    }
+
+    /**
+     * Remove a document from Google Sheets and MySQL storage.
+     */
+    public function destroy(Document $document, LibrarySheetSyncService $syncService): RedirectResponse
+    {
+        $sheetsWarning = null;
+
+        try {
+            $syncService->deleteDocument($document);
+        } catch (Throwable $e) {
+            $sheetsWarning = 'Deleted from database, but failed to delete from Google Sheets: ' . $e->getMessage();
+        }
+
+        $document->delete();
+
+        if ($sheetsWarning !== null) {
+            return redirect()->route('library.index')->with('warning', $sheetsWarning);
+        }
+
+        return redirect()->route('library.index')
+            ->with('success', 'Document successfully deleted from the library!');
+    }
+
+    /**
+     * Serve the attached document file inline in the browser (e.g. PDF viewer).
+     */
+    public function viewFile(Document $document)
+    {
+        if (! $document->file_path || ! Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'Document file not found.');
+        }
+
+        $fullPath = Storage::disk('public')->path($document->file_path);
+        $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+        $fileName = basename($fullPath);
+
+        $headers = [
+            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        ];
+
+        if ($extension === 'pdf') {
+            $headers['Content-Type'] = 'application/pdf';
+        }
+
+        return response()->file($fullPath, $headers);
+    }
+
+    /**
+     * Download the attached document file.
+     */
+    public function downloadFile(Document $document)
+    {
+        if (! $document->file_path || ! Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'Document file not found.');
+        }
+
+        $extension = pathinfo($document->file_path, PATHINFO_EXTENSION);
+        $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $document->document_no);
+        $downloadName = trim($safeBase, '-') !== ''
+            ? trim($safeBase, '-') . ($extension ? '.' . $extension : '')
+            : basename($document->file_path);
+
+        return Storage::disk('public')->download($document->file_path, $downloadName);
+    }
+}

@@ -15,6 +15,18 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/library', [DashboardController::class, 'index'])->name('library.index');
     Route::post('/library/sync', [DashboardController::class, 'sync'])->name('library.sync');
+    // Document routes
+    Route::get('/browse-by-rack', [App\Http\Controllers\DocumentController::class, 'browseByRack'])->name('documents.racks');
+    Route::get('/reports', [App\Http\Controllers\DocumentController::class, 'reports'])->name('documents.reports');
+    Route::get('/reports/export-pdf', [App\Http\Controllers\DocumentController::class, 'exportReportsPdf'])->name('documents.reports.exportPdf');
+    Route::get('/reports/export-excel', [App\Http\Controllers\DocumentController::class, 'exportReportsExcel'])->name('documents.reports.exportExcel');
+    Route::get('/documents/create', [App\Http\Controllers\DocumentController::class, 'create'])->name('documents.create');
+    Route::post('/documents', [App\Http\Controllers\DocumentController::class, 'store'])->name('documents.store');
+    Route::get('/documents/{document}/view', [App\Http\Controllers\DocumentController::class, 'viewFile'])->name('documents.view');
+    Route::get('/documents/{document}/download', [App\Http\Controllers\DocumentController::class, 'downloadFile'])->name('documents.download');
+    Route::get('/documents/{document}/edit', [App\Http\Controllers\DocumentController::class, 'edit'])->name('documents.edit');
+    Route::match(['put', 'patch'], '/documents/{document}', [App\Http\Controllers\DocumentController::class, 'update'])->name('documents.update');
+    Route::delete('/documents/{document}', [App\Http\Controllers\DocumentController::class, 'destroy'])->name('documents.destroy');
     Route::get('/users', [UserController::class, 'index'])
         ->middleware('role:admin')
         ->name('users.index');

@@ -4,6 +4,10 @@ namespace App\Services;
 
 use Google\Client;
 use Google\Service\Sheets;
+use Google\Service\Sheets\BatchUpdateSpreadsheetRequest;
+use Google\Service\Sheets\DeleteDimensionRequest;
+use Google\Service\Sheets\DimensionRange;
+use Google\Service\Sheets\Request as SheetsRequest;
 use Google\Service\Sheets\ValueRange;
 use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Facades\Cache;
@@ -238,6 +242,70 @@ class GoogleSheetsService
                         $updates?->getUpdatedCells() ?? 0
                     ),
                 ];
+            } catch (Throwable $e) {
+                $lastException = $e;
+                if ($attempt < 3) {
+                    usleep($attempt * 500000);
+                }
+            }
+        }
+
+        throw $lastException;
+    }
+
+    /**
+     * Resolve the numeric sheetId for a given tab title.
+     */
+    public function getSheetIdByTitle(string $title): int
+    {
+        $spreadsheet = $this->service->spreadsheets->get(
+            $this->spreadsheetId,
+            ['fields' => 'sheets.properties']
+        );
+
+        foreach ($spreadsheet->getSheets() ?? [] as $sheet) {
+            $properties = $sheet->getProperties();
+            if ($properties && $properties->getTitle() === $title) {
+                return (int) $properties->getSheetId();
+            }
+        }
+
+        throw new RuntimeException("Sheet tab '{$title}' tidak ditemukan di Google Sheets.");
+    }
+
+    /**
+     * Delete a single 1-based row from the given sheet tab using batchUpdate DeleteDimensionRequest.
+     */
+    public function deleteRow(string $sheetTitle, int $rowNumber): void
+    {
+        if ($rowNumber < 1) {
+            throw new RuntimeException("Nomor baris tidak valid untuk dihapus: {$rowNumber}");
+        }
+
+        $sheetId = $this->getSheetIdByTitle($sheetTitle);
+
+        $batchRequest = new BatchUpdateSpreadsheetRequest([
+            'requests' => [
+                new SheetsRequest([
+                    'deleteDimension' => new DeleteDimensionRequest([
+                        'range' => new DimensionRange([
+                            'sheetId'    => $sheetId,
+                            'dimension'  => 'ROWS',
+                            'startIndex' => $rowNumber - 1,
+                            'endIndex'   => $rowNumber,
+                        ]),
+                    ]),
+                ]),
+            ],
+        ]);
+
+        $lastException = null;
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                $this->service->spreadsheets->batchUpdate($this->spreadsheetId, $batchRequest);
+                $this->clearCache();
+                return;
             } catch (Throwable $e) {
                 $lastException = $e;
                 if ($attempt < 3) {

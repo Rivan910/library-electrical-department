@@ -34,9 +34,9 @@
 
     <div class="wtl-overlay" id="mobileOverlay"></div>
 
-    <div class="app-shell">
+    <div class="app-shell flex">
         <!-- LEFT SIDEBAR -->
-        <aside class="wtl-sidebar" id="wtlSidebar">
+        <aside class="wtl-sidebar w-64 min-w-[16rem] max-w-[16rem] shrink-0" id="wtlSidebar" style="width:256px;min-width:256px;max-width:256px;flex-shrink:0;">
             <div>
                 <div class="wtl-brand">
                     <div class="wtl-brand-logo">
@@ -47,19 +47,19 @@
                 </div>
 
                 <nav class="wtl-nav">
-                    <a href="{{ route('dashboard') }}" class="wtl-nav-link is-active">
+                    <a href="{{ route('dashboard') }}" class="wtl-nav-link {{ (request()->routeIs('dashboard') || request()->routeIs('documents.index') || request()->routeIs('library.index')) ? 'is-active' : '' }}">
                         <i class="fas fa-th-large"></i>
                         <span>Library</span>
                     </a>
-                    <a href="#add-document" onclick="openAddModal(); return false;" class="wtl-nav-link">
+                    <a href="{{ route('documents.create') }}" class="wtl-nav-link {{ request()->routeIs('documents.create') ? 'is-active' : '' }}">
                         <i class="far fa-file-alt"></i>
                         <span>Add Document</span>
                     </a>
-                    <a href="#rack-filter" onclick="document.getElementById('selectRack').focus(); return false;" class="wtl-nav-link">
+                    <a href="{{ route('documents.racks') }}" class="wtl-nav-link {{ request()->routeIs('documents.racks') ? 'is-active' : '' }}">
                         <i class="fas fa-map-marker-alt"></i>
                         <span>Browse by Rack</span>
                     </a>
-                    <a href="#reports" class="wtl-nav-link">
+                    <a href="{{ route('documents.reports') }}" class="wtl-nav-link {{ request()->routeIs('documents.reports*') ? 'is-active' : '' }}">
                         <i class="far fa-chart-bar"></i>
                         <span>Reports</span>
                     </a>
@@ -83,7 +83,7 @@
         </aside>
 
         <!-- MAIN CONTENT -->
-        <main class="wtl-main">
+        <main class="wtl-main flex-1 min-w-0">
             @yield('content')
         </main>
     </div>

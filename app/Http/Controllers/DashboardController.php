@@ -39,32 +39,24 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $racks = Document::query()
+        $dbRacks = Document::query()
             ->whereNotNull('rack')
             ->where('rack', '!=', '')
             ->distinct()
             ->pluck('rack')
             ->values()
             ->all();
+        $defaultRacks = array_map(fn ($i) => 'R-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), range(1, 12));
+        $racks = array_values(array_unique(array_merge($defaultRacks, $dbRacks)));
         natsort($racks);
         $racks = array_values($racks);
 
-        // Kumpulkan daftar Content / Tipe Dokumen
-        $explicitTypes = Document::query()
-            ->whereNotNull('content')
-            ->where('content', '!=', '')
-            ->distinct()
-            ->orderBy('content')
-            ->pluck('content')
-            ->values()
-            ->all();
+        // Kumpulkan daftar Content / Tipe Dokumen secara dinamis
+        $types = DocumentController::getDistinctDocumentTypes();
 
-        $types = $explicitTypes !== []
-            ? $explicitTypes
-            : ['Drawing', 'Electrical Doc', 'Parts List', 'Manual', 'Datasheet'];
-
-        // Query utama untuk tabel dokumen
-        $query = Document::query()->orderBy('sheet_row_number')->orderBy('id');
+        // Query utama untuk tabel dokumen (natural sort by document_no)
+        $query = Document::query()
+            ->orderByRaw('CAST(SUBSTRING_INDEX(document_no, "-", 1) AS UNSIGNED) ASC, document_no ASC, id ASC');
 
         if ($vendorFilter !== '') {
             $query->where('vendor', $vendorFilter);

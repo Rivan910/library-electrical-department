@@ -51,22 +51,26 @@
                         <i class="fas fa-th-large"></i>
                         <span>Library</span>
                     </a>
-                    <a href="{{ route('documents.create') }}" class="wtl-nav-link {{ request()->routeIs('documents.create') ? 'is-active' : '' }}">
-                        <i class="far fa-file-alt"></i>
-                        <span>Add Document</span>
-                    </a>
+                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                        <a href="{{ route('documents.create') }}" class="wtl-nav-link {{ request()->routeIs('documents.create') ? 'is-active' : '' }}">
+                            <i class="far fa-file-alt"></i>
+                            <span>Add Document</span>
+                        </a>
+                    @endif
                     <a href="{{ route('documents.racks') }}" class="wtl-nav-link {{ request()->routeIs('documents.racks') ? 'is-active' : '' }}">
                         <i class="fas fa-map-marker-alt"></i>
                         <span>Browse by Rack</span>
                     </a>
-                    <a href="{{ route('documents.reports') }}" class="wtl-nav-link {{ request()->routeIs('documents.reports*') ? 'is-active' : '' }}">
-                        <i class="far fa-chart-bar"></i>
-                        <span>Reports</span>
-                    </a>
-                    <a href="#settings" class="wtl-nav-link">
-                        <i class="fas fa-cog"></i>
-                        <span>Settings</span>
-                    </a>
+                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                        <a href="{{ route('documents.reports') }}" class="wtl-nav-link {{ request()->routeIs('documents.reports*') ? 'is-active' : '' }}">
+                            <i class="far fa-chart-bar"></i>
+                            <span>Reports</span>
+                        </a>
+                        <a href="{{ route('settings.index') }}" class="wtl-nav-link {{ request()->routeIs('settings.*') ? 'is-active' : '' }}">
+                            <i class="fas fa-cog"></i>
+                            <span>Settings</span>
+                        </a>
+                    @endif
                 </nav>
             </div>
 
@@ -106,6 +110,7 @@
             }
         });
     </script>
+    @stack('scripts')
 </body>
 
 </html>

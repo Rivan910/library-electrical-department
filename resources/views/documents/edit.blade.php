@@ -33,8 +33,12 @@
                     </div>
 
                     <div class="flex items-center gap-2.5 bg-white/90 backdrop-blur-sm rounded-xl border border-slate-200/80 shadow-sm px-3.5 py-2">
-                        <div class="w-7 h-7 rounded-full bg-[#113D73] text-white text-[11px] font-extrabold flex items-center justify-center">
-                            {{ auth()->check() ? strtoupper(substr(auth()->user()->name, 0, 2)) : 'AD' }}
+                        <div class="w-7 h-7 rounded-full bg-[#113D73] text-white text-[11px] font-extrabold flex items-center justify-center overflow-hidden shrink-0">
+                            @if (auth()->check() && auth()->user()->avatar_url)
+                                <img src="{{ auth()->user()->avatar_url }}" alt="{{ auth()->user()->name }}" class="w-full h-full object-cover">
+                            @else
+                                {{ auth()->check() ? strtoupper(substr(auth()->user()->name, 0, 2)) : 'AD' }}
+                            @endif
                         </div>
                         <div class="leading-tight">
                             <div class="text-xs font-bold text-slate-800">{{ auth()->check() ? auth()->user()->name : 'admin' }}</div>
@@ -306,10 +310,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const allowed = ['pdf', 'docx', 'xlsx'];
     const maxSize = 50 * 1024 * 1024;
 
-    function reset() {
+    function reset(keepError = false) {
         defaultView.classList.remove('hidden');
         selectedView.classList.add('hidden');
-        errorMsg.classList.add('hidden');
+        if (!keepError) {
+            errorMsg.classList.add('hidden');
+        }
         dropzone.classList.remove('border-blue-600', 'bg-blue-50/70');
         fileInput.value = '';
     }
@@ -328,13 +334,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!allowed.includes(ext)) {
             errorMsg.textContent = `Unsupported file type: ${ext.toUpperCase()}. Allowed: ${allowed.map(e => e.toUpperCase()).join(', ')}`;
             errorMsg.classList.remove('hidden');
-            reset();
+            reset(true);
             return false;
         }
         if (file.size > maxSize) {
             errorMsg.textContent = `File exceeds 50 MB (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
             errorMsg.classList.remove('hidden');
-            reset();
+            reset(true);
             return false;
         }
         errorMsg.classList.add('hidden');

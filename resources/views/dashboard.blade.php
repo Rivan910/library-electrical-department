@@ -34,8 +34,12 @@
                 </div>
 
                 <div class="wtl-pill-card" style="position:relative;">
-                    <div class="wtl-avatar">
-                        {{ auth()->check() ? strtoupper(substr(auth()->user()->name, 0, 2)) : 'AD' }}
+                    <div class="wtl-avatar" style="overflow:hidden;">
+                        @if (auth()->check() && auth()->user()->avatar_url)
+                            <img src="{{ auth()->user()->avatar_url }}" alt="{{ auth()->user()->name }}" style="width:100%;height:100%;object-fit:cover;">
+                        @else
+                            {{ auth()->check() ? strtoupper(substr(auth()->user()->name, 0, 2)) : 'AD' }}
+                        @endif
                     </div>
                     <div>
                         <div class="wtl-pill-value">{{ auth()->check() ? auth()->user()->name : 'Admin' }}</div>

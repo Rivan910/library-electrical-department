@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class DocumentController extends Controller
@@ -510,6 +511,8 @@ class DocumentController extends Controller
      */
     public function store(Request $request, LibrarySheetSyncService $syncService): RedirectResponse
     {
+        $this->ensureNoPhpUploadLimitError($request);
+
         $validated = $request->validate([
             'document_no'       => 'required|string|max:255',
             'title'             => 'required|string|max:255',
@@ -522,16 +525,12 @@ class DocumentController extends Controller
             'revision'          => 'nullable|string|max:255',
             'content'           => 'nullable|string|max:255',
             'notes'             => 'nullable|string|max:500',
-            'file'              => 'nullable|file|mimes:pdf,docx,xlsx|max:51200', // 50 MB
+            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|max:51200', // 50 MB
         ]);
 
         $docType = trim((string) ($validated['document_type'] ?? $validated['type'] ?? ''));
 
-        // Handle file upload if present
-        $filePath = null;
-        if ($request->hasFile('file')) {
-            $filePath = $request->file('file')->store('documents', 'public');
-        }
+        $filePath = $this->storeUploadedDocumentFile($request);
 
         $document = Document::create([
             'document_no'       => $validated['document_no'],
@@ -563,6 +562,8 @@ class DocumentController extends Controller
      */
     public function update(Request $request, Document $document, LibrarySheetSyncService $syncService): RedirectResponse
     {
+        $this->ensureNoPhpUploadLimitError($request);
+
         $validated = $request->validate([
             'document_no'       => 'required|string|max:255',
             'title'             => 'required|string|max:255',
@@ -576,7 +577,7 @@ class DocumentController extends Controller
             'physical_location' => 'nullable|string|max:255',
             'content'           => 'nullable|string|max:255',
             'notes'             => 'nullable|string|max:500',
-            'file'              => 'nullable|file|mimes:pdf,docx,xlsx|max:51200',
+            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|max:51200',
         ]);
 
         $originalDocumentNo = $document->document_no;
@@ -585,13 +586,7 @@ class DocumentController extends Controller
         $docType = trim((string) ($validated['document_type'] ?? $validated['type'] ?? $document->type ?? ''));
         $docDate = $validated['document_date'] ?? $validated['date'] ?? $document->date;
 
-        $filePath = $document->file_path;
-        if ($request->hasFile('file')) {
-            if ($filePath && Storage::disk('public')->exists($filePath)) {
-                Storage::disk('public')->delete($filePath);
-            }
-            $filePath = $request->file('file')->store('documents', 'public');
-        }
+        $filePath = $this->storeUploadedDocumentFile($request, $document->file_path);
 
         $document->update([
             'document_no'       => $validated['document_no'],
@@ -681,5 +676,59 @@ class DocumentController extends Controller
             : basename($document->file_path);
 
         return Storage::disk('public')->download($document->file_path, $downloadName);
+    }
+
+    /**
+     * Surface a clear validation message when PHP's upload_max_filesize / post_max_size rejects the file.
+     */
+    private function ensureNoPhpUploadLimitError(Request $request): void
+    {
+        $phpError = $_FILES['file']['error'] ?? null;
+        if ($phpError === UPLOAD_ERR_INI_SIZE || $phpError === UPLOAD_ERR_FORM_SIZE) {
+            throw ValidationException::withMessages([
+                'file' => sprintf(
+                    'File upload exceeds server PHP upload_max_filesize limit (%s). Please increase upload_max_filesize/post_max_size in php.ini or upload a smaller file.',
+                    ini_get('upload_max_filesize') ?: '2M'
+                ),
+            ]);
+        }
+
+        if ($phpError !== null && $phpError !== UPLOAD_ERR_OK && $phpError !== UPLOAD_ERR_NO_FILE) {
+            throw ValidationException::withMessages([
+                'file' => 'Failed to upload file (PHP upload error code ' . (int) $phpError . ').',
+            ]);
+        }
+    }
+
+    /**
+     * Store a newly uploaded document file on the public disk, replacing any previous file if provided.
+     */
+    private function storeUploadedDocumentFile(Request $request, ?string $existingPath = null): ?string
+    {
+        if (!$request->hasFile('file')) {
+            return $existingPath;
+        }
+
+        $uploadedFile = $request->file('file');
+        if (!$uploadedFile->isValid()) {
+            throw ValidationException::withMessages([
+                'file' => $uploadedFile->getErrorMessage() ?: 'Uploaded file is invalid.',
+            ]);
+        }
+
+        Storage::disk('public')->makeDirectory('documents');
+
+        if ($existingPath && Storage::disk('public')->exists($existingPath)) {
+            Storage::disk('public')->delete($existingPath);
+        }
+
+        $storedPath = $uploadedFile->store('documents', 'public');
+        if ($storedPath === false || $storedPath === '') {
+            throw ValidationException::withMessages([
+                'file' => 'Failed to save uploaded file to storage/app/public/documents.',
+            ]);
+        }
+
+        return $storedPath;
     }
 }

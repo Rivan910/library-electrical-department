@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,11 +18,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/library/sync', [DashboardController::class, 'sync'])->name('library.sync');
     // Document routes
     Route::get('/browse-by-rack', [App\Http\Controllers\DocumentController::class, 'browseByRack'])->name('documents.racks');
-    Route::get('/reports', [App\Http\Controllers\DocumentController::class, 'reports'])->name('documents.reports');
-    Route::get('/reports/export-pdf', [App\Http\Controllers\DocumentController::class, 'exportReportsPdf'])->name('documents.reports.exportPdf');
-    Route::get('/reports/export-excel', [App\Http\Controllers\DocumentController::class, 'exportReportsExcel'])->name('documents.reports.exportExcel');
-    Route::get('/documents/create', [App\Http\Controllers\DocumentController::class, 'create'])->name('documents.create');
-    Route::post('/documents', [App\Http\Controllers\DocumentController::class, 'store'])->name('documents.store');
     Route::get('/documents/{document}/view', [App\Http\Controllers\DocumentController::class, 'viewFile'])->name('documents.view');
     Route::get('/documents/{document}/download', [App\Http\Controllers\DocumentController::class, 'downloadFile'])->name('documents.download');
     Route::get('/documents/{document}/edit', [App\Http\Controllers\DocumentController::class, 'edit'])->name('documents.edit');
@@ -54,6 +50,33 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::get('/avatar/{user}', [SettingController::class, 'showAvatar'])->name('avatar.show');
+
+    // Admin-only Add Document, Reports & Settings routes
+    Route::middleware(['role:admin'])->group(function () {
+        Route::get('/documents/create', [App\Http\Controllers\DocumentController::class, 'create'])->name('documents.create');
+        Route::post('/documents', [App\Http\Controllers\DocumentController::class, 'store'])->name('documents.store');
+
+        Route::get('/reports', [App\Http\Controllers\DocumentController::class, 'reports'])->name('documents.reports');
+        Route::get('/reports/export-pdf', [App\Http\Controllers\DocumentController::class, 'exportReportsPdf'])->name('documents.reports.exportPdf');
+        Route::get('/reports/export-excel', [App\Http\Controllers\DocumentController::class, 'exportReportsExcel'])->name('documents.reports.exportExcel');
+
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::put('/settings/profile', [SettingController::class, 'updateProfile'])->name('settings.profile');
+        Route::delete('/settings/profile/avatar', [SettingController::class, 'destroyAvatar'])->name('settings.profile.avatar.destroy');
+        Route::put('/settings/password', [SettingController::class, 'updatePassword'])->name('settings.password');
+        Route::put('/settings/documents', [SettingController::class, 'updateDocumentSettings'])->name('settings.documents');
+        Route::post('/settings/racks', [SettingController::class, 'storeRack'])->name('settings.racks.store');
+        Route::put('/settings/racks', [SettingController::class, 'saveRacks'])->name('settings.racks.save');
+        Route::delete('/settings/racks/{id}', [SettingController::class, 'destroyRack'])->name('settings.racks.destroy');
+        Route::post('/settings/users', [SettingController::class, 'storeUser'])->name('settings.users.store');
+        Route::put('/settings/users', [SettingController::class, 'saveUsers'])->name('settings.users.save');
+        Route::put('/settings/users/{user}', [SettingController::class, 'updateUser'])->name('settings.users.update');
+        Route::delete('/settings/users/{user}', [SettingController::class, 'destroyUser'])->name('settings.users.destroy');
+        Route::put('/settings/preferences', [SettingController::class, 'updatePreferences'])->name('settings.preferences');
+        Route::post('/settings/sync', [SettingController::class, 'syncNow'])->name('settings.sync');
+        Route::post('/settings/cache-clear', [SettingController::class, 'clearCache'])->name('settings.cache-clear');
+    });
 });
 
 require __DIR__ . '/auth.php';

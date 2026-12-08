@@ -73,7 +73,6 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/users', [SettingController::class, 'saveUsers'])->name('settings.users.save');
         Route::put('/settings/users/{user}', [SettingController::class, 'updateUser'])->name('settings.users.update');
         Route::delete('/settings/users/{user}', [SettingController::class, 'destroyUser'])->name('settings.users.destroy');
-        Route::put('/settings/preferences', [SettingController::class, 'updatePreferences'])->name('settings.preferences');
         Route::post('/settings/sync', [SettingController::class, 'syncNow'])->name('settings.sync');
         Route::post('/settings/cache-clear', [SettingController::class, 'clearCache'])->name('settings.cache-clear');
     });

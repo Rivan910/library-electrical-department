@@ -89,7 +89,6 @@ class SettingController extends Controller
         $userStatuses = $this->getUserStatuses();
         $documentTypes = DocumentController::getDistinctDocumentTypes();
         $documentSettings = $this->getDocumentSettings();
-        $systemPreferences = $this->getSystemPreferences();
 
         return view('settings.index', [
             'user' => $request->user(),
@@ -99,7 +98,6 @@ class SettingController extends Controller
             'userStatuses' => $userStatuses,
             'documentTypes' => $documentTypes,
             'documentSettings' => $documentSettings,
-            'systemPreferences' => $systemPreferences,
             'maskedSpreadsheetId' => $this->maskSpreadsheetId($spreadsheetId),
             'isSpreadsheetConfigured' => $isSpreadsheetConfigured,
             'libraryTab' => $libraryTab,
@@ -699,82 +697,12 @@ class SettingController extends Controller
     }
 
     /**
-     * Save localization and notification preferences.
-     */
-    public function updatePreferences(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'date_format' => ['required', 'string', Rule::in(['DD MMM YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'])],
-            'language' => ['required', 'string', Rule::in(['English', 'Bahasa Indonesia'])],
-        ]);
-
-        $payload = [
-            'date_format' => $validated['date_format'],
-            'language' => $validated['language'],
-            'email_notifications' => $request->boolean('email_notifications'),
-            'document_activity_alerts' => $request->boolean('document_activity_alerts'),
-            'rack_status_alerts' => $request->boolean('rack_status_alerts'),
-        ];
-
-        Storage::disk('local')->put(
-            'settings/preferences.json',
-            json_encode($payload, JSON_PRETTY_PRINT)
-        );
-
-        return redirect()
-            ->route('settings.index')
-            ->with('active_tab', 'preferences')
-            ->with('success', 'System preferences saved successfully.');
-    }
-
-    /**
-     * Read persisted localization and notification preferences with defaults.
-     */
-    private function getSystemPreferences(): array
-    {
-        $defaults = [
-            'date_format' => 'DD MMM YYYY',
-            'language' => 'English',
-            'email_notifications' => true,
-            'document_activity_alerts' => true,
-            'rack_status_alerts' => false,
-        ];
-
-        if (!Storage::disk('local')->exists('settings/preferences.json')) {
-            return $defaults;
-        }
-
-        $decoded = json_decode((string) Storage::disk('local')->get('settings/preferences.json'), true);
-        if (!is_array($decoded)) {
-            return $defaults;
-        }
-
-        return [
-            'date_format' => in_array($decoded['date_format'] ?? '', ['DD MMM YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'], true)
-                ? $decoded['date_format']
-                : $defaults['date_format'],
-            'language' => in_array($decoded['language'] ?? '', ['English', 'Bahasa Indonesia'], true)
-                ? $decoded['language']
-                : $defaults['language'],
-            'email_notifications' => array_key_exists('email_notifications', $decoded)
-                ? (bool) $decoded['email_notifications']
-                : $defaults['email_notifications'],
-            'document_activity_alerts' => array_key_exists('document_activity_alerts', $decoded)
-                ? (bool) $decoded['document_activity_alerts']
-                : $defaults['document_activity_alerts'],
-            'rack_status_alerts' => array_key_exists('rack_status_alerts', $decoded)
-                ? (bool) $decoded['rack_status_alerts']
-                : $defaults['rack_status_alerts'],
-        ];
-    }
-
-    /**
      * Trigger a manual synchronization with Google Sheets.
      */
     public function syncNow(Request $request): RedirectResponse
     {
-        $returnTab = in_array($request->input('return_tab'), ['documents', 'preferences', 'system'], true)
-            ? ($request->input('return_tab') === 'system' ? 'preferences' : $request->input('return_tab'))
+        $returnTab = in_array($request->input('return_tab'), ['profile', 'documents', 'racks', 'users'], true)
+            ? $request->input('return_tab')
             : 'documents';
 
         try {
@@ -816,12 +744,12 @@ class SettingController extends Controller
 
             return redirect()
                 ->route('settings.index')
-                ->with('active_tab', 'preferences')
+                ->with('active_tab', 'documents')
                 ->with('success', 'Application, route, config, and view caches cleared successfully.');
         } catch (Throwable $e) {
             return redirect()
                 ->route('settings.index')
-                ->with('active_tab', 'preferences')
+                ->with('active_tab', 'documents')
                 ->with('error', 'Failed to clear application cache: ' . $e->getMessage());
         }
     }

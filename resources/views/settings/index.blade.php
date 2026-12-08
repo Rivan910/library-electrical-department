@@ -5,27 +5,19 @@
 @section('content')
 @php
     $activeTab = session('active_tab', request('tab', 'profile'));
-    if ($activeTab === 'system') {
-        $activeTab = 'preferences';
-    }
     $oldTab = old('_settings_tab');
-    if ($oldTab === 'system') {
-        $oldTab = 'preferences';
-    }
-    if ($oldTab && in_array($oldTab, ['profile', 'documents', 'racks', 'users', 'preferences'], true)) {
+    if ($oldTab && in_array($oldTab, ['profile', 'documents', 'racks', 'users'], true)) {
         $activeTab = $oldTab;
     } elseif ($errors->hasAny(['default_document_type', 'max_upload_size', 'default_status', 'allowed_formats', 'allowed_formats.*'])) {
         $activeTab = 'documents';
     } elseif ($errors->hasAny(['rack_number', 'rack_name', 'rack_description', 'rack_status'])) {
         $activeTab = 'racks';
-    } elseif ($errors->hasAny(['date_format', 'language'])) {
-        $activeTab = 'preferences';
     } elseif ($errors->hasAny(['role', 'status'])) {
         $activeTab = 'users';
     } elseif ($errors->hasAny(['name', 'email', 'avatar', 'current_password', 'password', 'password_confirmation'])) {
         $activeTab = 'profile';
     }
-    if (!in_array($activeTab, ['profile', 'documents', 'racks', 'users', 'preferences'], true)) {
+    if (!in_array($activeTab, ['profile', 'documents', 'racks', 'users'], true)) {
         $activeTab = 'profile';
     }
 
@@ -56,20 +48,6 @@
     if (!is_array($selectedAllowedFormats)) {
         $selectedAllowedFormats = $docSettings['allowed_formats'];
     }
-
-    $sysPrefs = $systemPreferences ?? [
-        'date_format' => 'DD MMM YYYY',
-        'language' => 'English',
-        'email_notifications' => true,
-        'document_activity_alerts' => true,
-        'rack_status_alerts' => false,
-    ];
-    $isPrefsSubmit = $oldTab === 'preferences';
-    $selectedDateFormat = old('date_format', $sysPrefs['date_format']);
-    $selectedLanguage = old('language', $sysPrefs['language']);
-    $emailNotificationsOn = $isPrefsSubmit ? (bool) old('email_notifications') : (bool) $sysPrefs['email_notifications'];
-    $docAlertsOn = $isPrefsSubmit ? (bool) old('document_activity_alerts') : (bool) $sysPrefs['document_activity_alerts'];
-    $rackAlertsOn = $isPrefsSubmit ? (bool) old('rack_status_alerts') : (bool) $sysPrefs['rack_status_alerts'];
 @endphp
 
 <div class="flex-1 min-w-0">
@@ -239,12 +217,6 @@
                                 'title' => 'User Management',
                                 'subtitle' => 'Users and permissions',
                                 'icon' => 'fas fa-users',
-                            ],
-                            [
-                                'id' => 'preferences',
-                                'title' => 'System Preferences',
-                                'subtitle' => 'Language and alerts',
-                                'icon' => 'fas fa-sliders-h',
                             ],
                         ];
                     @endphp
@@ -1383,172 +1355,6 @@
                         </div>
                     @endif
                 </div>
-
-                <!-- TAB 5: System Preferences -->
-                <div data-tab-panel="preferences" class="{{ $activeTab === 'preferences' ? '' : 'hidden' }}">
-                    <!-- Tab Header -->
-                    <div class="flex items-center gap-3 pb-5 border-b border-slate-100">
-                        <div class="bg-blue-50 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-                            <i class="fas fa-sliders-h text-base"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-lg font-bold text-slate-900">System Preferences</h3>
-                            <p class="text-xs text-slate-400">Set localization and notification behavior.</p>
-                        </div>
-                    </div>
-
-                    <form id="systemPreferencesForm" method="POST" action="{{ route('settings.preferences') }}">
-                        @csrf
-                        @method('PUT')
-                        <input type="hidden" name="_settings_tab" value="preferences">
-
-                        <!-- Localization Dropdowns (2-Column Grid) -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                            <!-- Date Format (left) -->
-                            <div>
-                                <label for="pref_date_format" class="block text-xs font-semibold text-slate-700 mb-1.5">Date Format</label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                        <i class="far fa-calendar-alt text-xs"></i>
-                                    </span>
-                                    <select
-                                        id="pref_date_format"
-                                        name="date_format"
-                                        data-original="{{ $sysPrefs['date_format'] }}"
-                                        class="pref-select-input w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-blue-500 transition"
-                                    >
-                                        @foreach (['DD MMM YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'] as $dateFmtOption)
-                                            <option value="{{ $dateFmtOption }}" {{ $selectedDateFormat === $dateFmtOption ? 'selected' : '' }}>
-                                                {{ $dateFmtOption }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                @error('date_format')
-                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-
-                            <!-- Language (right) -->
-                            <div>
-                                <label for="pref_language" class="block text-xs font-semibold text-slate-700 mb-1.5">Language</label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                        <i class="fas fa-globe text-xs"></i>
-                                    </span>
-                                    <select
-                                        id="pref_language"
-                                        name="language"
-                                        data-original="{{ $sysPrefs['language'] }}"
-                                        class="pref-select-input w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-blue-500 transition"
-                                    >
-                                        @foreach (['English', 'Bahasa Indonesia'] as $langOption)
-                                            <option value="{{ $langOption }}" {{ $selectedLanguage === $langOption ? 'selected' : '' }}>
-                                                {{ $langOption }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                @error('language')
-                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <!-- Notification Preferences Card -->
-                        <div class="mt-6 border border-slate-200/80 rounded-2xl overflow-hidden bg-white">
-                            <!-- Card Top Header -->
-                            <div class="bg-slate-50/80 border-b border-slate-200/80 px-5 py-4 flex items-center gap-3">
-                                <div class="text-blue-600 w-5 h-5 flex items-center justify-center shrink-0">
-                                    <i class="far fa-bell text-base"></i>
-                                </div>
-                                <div>
-                                    <h4 class="text-xs font-bold text-slate-800">Notification Preferences</h4>
-                                    <p class="text-[11px] text-slate-400">Choose which system events should notify you.</p>
-                                </div>
-                            </div>
-
-                            <!-- 3 Toggle Switch Rows -->
-                            @php
-                                $notificationRows = [
-                                    [
-                                        'name' => 'email_notifications',
-                                        'title' => 'Email Notifications',
-                                        'subtitle' => 'Receive important updates by email.',
-                                        'checked' => $emailNotificationsOn,
-                                        'original' => (bool) $sysPrefs['email_notifications'],
-                                    ],
-                                    [
-                                        'name' => 'document_activity_alerts',
-                                        'title' => 'Document Activity Alerts',
-                                        'subtitle' => 'Notify when documents are added or revised.',
-                                        'checked' => $docAlertsOn,
-                                        'original' => (bool) $sysPrefs['document_activity_alerts'],
-                                    ],
-                                    [
-                                        'name' => 'rack_status_alerts',
-                                        'title' => 'Rack Status Alerts',
-                                        'subtitle' => 'Notify when a rack requires attention.',
-                                        'checked' => $rackAlertsOn,
-                                        'original' => (bool) $sysPrefs['rack_status_alerts'],
-                                    ],
-                                ];
-                            @endphp
-
-                            <div class="divide-y divide-slate-100">
-                                @foreach ($notificationRows as $row)
-                                    <label class="px-5 py-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/50 transition">
-                                        <div>
-                                            <div class="text-xs sm:text-sm font-bold text-slate-800">{{ $row['title'] }}</div>
-                                            <div class="text-[11px] sm:text-xs text-slate-400 mt-0.5">{{ $row['subtitle'] }}</div>
-                                        </div>
-
-                                        <span class="relative inline-flex items-center shrink-0">
-                                            <input
-                                                type="checkbox"
-                                                name="{{ $row['name'] }}"
-                                                value="1"
-                                                data-original-checked="{{ $row['original'] ? 'true' : 'false' }}"
-                                                {{ $row['checked'] ? 'checked' : '' }}
-                                                class="sr-only pref-switch-input"
-                                            >
-                                            <span
-                                                data-switch-track
-                                                class="w-11 h-6 rounded-full transition-colors duration-200 relative inline-flex items-center p-0.5 {{ $row['checked'] ? 'bg-blue-600' : 'bg-slate-200' }}"
-                                            >
-                                                <span
-                                                    data-switch-thumb
-                                                    class="w-5 h-5 bg-white rounded-full shadow-sm transform transition duration-200 {{ $row['checked'] ? 'translate-x-5' : 'translate-x-0' }}"
-                                                ></span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <!-- Card Footer Actions -->
-                        <div class="border-t border-slate-100 pt-4 mt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <p class="text-xs text-slate-400">Changes are applied to the Workshop Technical Library workspace</p>
-                            <div class="flex items-center gap-2.5 self-end sm:self-auto">
-                                <button
-                                    type="button"
-                                    id="cancelPreferencesBtn"
-                                    class="px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    class="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-                                >
-                                    <i class="fas fa-save"></i>
-                                    <span>Save Changes</span>
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
             </div>
         </div>
     </div>
@@ -1969,53 +1775,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (saveUsersForm) {
                 saveUsersForm.submit();
             }
-        });
-    }
-
-    // 9. System Preferences: Pill toggle switches & Cancel reset
-    const prefSwitchInputs = document.querySelectorAll('.pref-switch-input');
-    const prefSelectInputs = document.querySelectorAll('.pref-select-input');
-    const cancelPreferencesBtn = document.getElementById('cancelPreferencesBtn');
-
-    function syncSwitchVisual(checkbox) {
-        const wrapper = checkbox.closest('label');
-        if (!wrapper) return;
-        const track = wrapper.querySelector('[data-switch-track]');
-        const thumb = wrapper.querySelector('[data-switch-thumb]');
-        const checked = checkbox.checked;
-
-        if (track) {
-            track.className = 'w-11 h-6 rounded-full transition-colors duration-200 relative inline-flex items-center p-0.5 ' + (
-                checked ? 'bg-blue-600' : 'bg-slate-200'
-            );
-        }
-        if (thumb) {
-            thumb.className = 'w-5 h-5 bg-white rounded-full shadow-sm transform transition duration-200 ' + (
-                checked ? 'translate-x-5' : 'translate-x-0'
-            );
-        }
-    }
-
-    prefSwitchInputs.forEach(function (checkbox) {
-        syncSwitchVisual(checkbox);
-        checkbox.addEventListener('change', function () {
-            syncSwitchVisual(checkbox);
-        });
-    });
-
-    if (cancelPreferencesBtn) {
-        cancelPreferencesBtn.addEventListener('click', function () {
-            prefSelectInputs.forEach(function (select) {
-                const orig = select.getAttribute('data-original');
-                if (orig !== null) {
-                    select.value = orig;
-                }
-            });
-            prefSwitchInputs.forEach(function (checkbox) {
-                const origChecked = checkbox.getAttribute('data-original-checked') === 'true';
-                checkbox.checked = origChecked;
-                syncSwitchVisual(checkbox);
-            });
         });
     }
 });

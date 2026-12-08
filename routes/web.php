@@ -20,6 +20,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/browse-by-rack', [App\Http\Controllers\DocumentController::class, 'browseByRack'])->name('documents.racks');
     Route::get('/documents/{document}/view', [App\Http\Controllers\DocumentController::class, 'viewFile'])->name('documents.view');
     Route::get('/documents/{document}/download', [App\Http\Controllers\DocumentController::class, 'downloadFile'])->name('documents.download');
+    Route::post('/documents/{document}/pdf', [App\Http\Controllers\DocumentController::class, 'uploadPdf'])->name('documents.pdf.upload');
+    Route::delete('/documents/{document}/pdf', [App\Http\Controllers\DocumentController::class, 'deletePdf'])->name('documents.pdf.delete');
     Route::get('/documents/{document}/edit', [App\Http\Controllers\DocumentController::class, 'edit'])->name('documents.edit');
     Route::match(['put', 'patch'], '/documents/{document}', [App\Http\Controllers\DocumentController::class, 'update'])->name('documents.update');
     Route::delete('/documents/{document}', [App\Http\Controllers\DocumentController::class, 'destroy'])->name('documents.destroy');

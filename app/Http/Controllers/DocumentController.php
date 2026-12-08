@@ -731,4 +731,38 @@ class DocumentController extends Controller
 
         return $storedPath;
     }
+
+    /**
+     * Upload or replace a PDF attachment directly from the Document Detail modal.
+     */
+    public function uploadPdf(Request $request, Document $document): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:pdf', 'max:20480'],
+        ]);
+
+        $document->file_path = $this->storeUploadedDocumentFile($request, $document->file_path);
+        $document->save();
+
+        return redirect()
+            ->back()
+            ->with('status', sprintf('File PDF untuk %s berhasil disimpan.', $document->document_no));
+    }
+
+    /**
+     * Delete the attached PDF file from a document.
+     */
+    public function deletePdf(Document $document): RedirectResponse
+    {
+        if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+
+        $document->file_path = null;
+        $document->save();
+
+        return redirect()
+            ->back()
+            ->with('status', sprintf('File PDF untuk %s berhasil dihapus.', $document->document_no));
+    }
 }

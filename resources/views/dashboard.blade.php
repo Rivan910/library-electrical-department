@@ -263,6 +263,8 @@
                                         data-view-url="{{ $doc->file_path ? route('documents.view', $doc->id) : '' }}"
                                         data-download-url="{{ $doc->file_path ? route('documents.download', $doc->id) : '' }}"
                                         data-edit-url="{{ route('documents.edit', $doc->id) }}"
+                                        data-pdf-upload-url="{{ route('documents.pdf.upload', $doc->id) }}"
+                                        data-pdf-delete-url="{{ route('documents.pdf.delete', $doc->id) }}"
                                         onclick="openDocModalFromButton(this)"
                                         class="w-7 h-7 rounded-lg border border-blue-200/70 bg-blue-50 text-blue-600 hover:bg-blue-100 inline-flex items-center justify-center transition"
                                     >
@@ -396,23 +398,63 @@
                 </div>
             </div>
 
-            <!-- Document File / Attachment -->
+            <!-- Document File / Attachment (PDF) -->
             <div style="background:#F8FAFC;padding:12px 14px;border-radius:12px;border:1px solid #E2E8F0;">
-                <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Document File / Attachment</div>
-                <div id="modalFileAttached" style="display:none;align-items:center;justify-content:space-between;gap:10px;">
-                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                        <span style="width:28px;height:28px;border-radius:8px;background:#EFF6FF;color:#1D68C4;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
-                            <i class="far fa-file-pdf" style="font-size:13px;"></i>
-                        </span>
-                        <span id="modalFileName" style="font-weight:700;color:#0F294A;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:8px;">Document File (PDF)</div>
+
+                <form id="modalPdfUploadForm" method="POST" action="" enctype="multipart/form-data" style="display:none;">
+                    @csrf
+                    <input
+                        type="file"
+                        id="modalPdfInput"
+                        name="file"
+                        accept="application/pdf,.pdf"
+                        onchange="if (this.files.length) document.getElementById('modalPdfUploadForm').submit();"
+                    >
+                </form>
+
+                <div id="modalFileAttached" style="display:none;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                            <span style="width:28px;height:28px;border-radius:8px;background:#EFF6FF;color:#1D68C4;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                <i class="far fa-file-pdf" style="font-size:13px;"></i>
+                            </span>
+                            <span id="modalFileName" style="font-weight:700;color:#0F294A;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                        </div>
+                        <span style="padding:3px 8px;border-radius:999px;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;font-size:11px;font-weight:700;flex-shrink:0;">Attached</span>
                     </div>
-                    <span style="padding:3px 8px;border-radius:999px;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;font-size:11px;font-weight:700;flex-shrink:0;">Attached</span>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <button
+                            type="button"
+                            onclick="document.getElementById('modalPdfInput').click();"
+                            style="padding:8px 12px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;"
+                        >
+                            Ganti PDF
+                        </button>
+
+                        <form id="modalPdfDeleteForm" method="POST" action="" onsubmit="return confirm('Hapus file PDF dari dokumen ini?');" style="margin:0;">
+                            @csrf
+                            @method('DELETE')
+                            <button
+                                type="submit"
+                                style="width:100%;padding:8px 12px;border-radius:9px;border:1px solid #FECACA;background:#FFFFFF;color:#DC2626;font-weight:700;font-size:12px;cursor:pointer;"
+                            >
+                                Hapus PDF
+                            </button>
+                        </form>
+                    </div>
                 </div>
+
                 <div id="modalFileEmpty" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                    <span style="color:#64748B;font-size:12.5px;">No digital file attached yet</span>
-                    <a id="modalAttachFileLink" href="#" style="color:#2563EB;font-weight:700;font-size:12px;text-decoration:none;white-space:nowrap;">
-                        <i class="fas fa-paperclip" style="margin-right:4px;"></i>Upload / Attach File
-                    </a>
+                    <span style="color:#64748B;font-size:12.5px;">Belum ada file PDF</span>
+                    <button
+                        type="button"
+                        onclick="document.getElementById('modalPdfInput').click();"
+                        style="padding:7px 14px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;"
+                    >
+                        <i class="fas fa-plus" style="margin-right:4px;"></i>Tambah PDF
+                    </button>
                 </div>
             </div>
         </div>
@@ -514,7 +556,13 @@
         const emptyBox = document.getElementById('modalFileEmpty');
         const viewBtn = document.getElementById('modalViewPdfBtn');
         const downloadBtn = document.getElementById('modalDownloadBtn');
-        const attachLink = document.getElementById('modalAttachFileLink');
+        const uploadForm = document.getElementById('modalPdfUploadForm');
+        const deleteForm = document.getElementById('modalPdfDeleteForm');
+        const pdfInput = document.getElementById('modalPdfInput');
+
+        uploadForm.action = d.pdfUploadUrl || '';
+        deleteForm.action = d.pdfDeleteUrl || '';
+        pdfInput.value = '';
 
         if (d.fileName && d.viewUrl) {
             document.getElementById('modalFileName').textContent = d.fileName;
@@ -527,7 +575,6 @@
         } else {
             attachedBox.style.display = 'none';
             emptyBox.style.display = 'flex';
-            attachLink.href = d.editUrl || '#';
             viewBtn.style.display = 'none';
             downloadBtn.style.display = 'none';
         }

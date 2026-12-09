@@ -137,16 +137,6 @@
                 </select>
             </div>
 
-            <div class="wtl-select-wrap">
-                <i class="far fa-file-alt prefix-icon"></i>
-                <select name="type" class="wtl-select" onchange="this.form.submit()">
-                    <option value="">All types</option>
-                    @foreach($types as $t)
-                        <option value="{{ $t }}" {{ $typeFilter === $t ? 'selected' : '' }}>{{ $t }}</option>
-                    @endforeach
-                </select>
-            </div>
-
             <div class="wtl-select-wrap" id="rack-filter">
                 <i class="fas fa-server prefix-icon"></i>
                 <select name="rack" id="selectRack" class="wtl-select" onchange="this.form.submit()">
@@ -173,7 +163,7 @@
                 @if($rackFilter !== '')
                     in <span class="wtl-rack-pill" style="padding:2px 8px;font-size:11px;">{{ $rackFilter }}</span>
                 @endif
-                @if($search !== '' || $vendorFilter !== '' || $typeFilter !== '' || $rackFilter !== '')
+                @if($search !== '' || $vendorFilter !== '' || $rackFilter !== '')
                     &bull; <a href="{{ route('dashboard') }}" style="color:#2563EB;text-decoration:none;font-weight:700;">Reset Filter</a>
                 @endif
             </div>
@@ -191,72 +181,70 @@
             <table class="w-full text-left border-collapse">
                 <thead class="bg-[#103766] text-white text-[11px] uppercase tracking-wider">
                     <tr>
-                        <th class="py-3 px-4 font-semibold w-12">No</th>
-                        <th class="py-3 px-4 font-semibold w-28 max-w-[110px]">Document Number</th>
-                        <th class="py-3 px-4 font-semibold w-[26%] min-w-[260px]">Document Title</th>
-                        <th class="py-3 px-4 font-semibold w-[20%] min-w-[190px]">Vendor</th>
-                        <th class="py-3 px-4 font-semibold">Content</th>
-                        <th class="py-3 px-4 font-semibold w-24 max-w-[96px]">Rack Location</th>
-                        <th class="py-3 px-4 font-semibold">Notes</th>
-                        <th class="py-3 pl-4 pr-5 font-semibold text-center whitespace-nowrap">Action</th>
+                        <th class="py-3 px-4 font-semibold w-[4%] text-center whitespace-nowrap">No</th>
+                        <th class="py-3 px-4 font-semibold w-[11%] text-left whitespace-nowrap">Document Number</th>
+                        <th class="py-3 px-4 font-semibold w-[27%] text-left">Document Title</th>
+                        <th class="py-3 px-4 font-semibold w-[22%] text-left">Vendor</th>
+                        <th class="py-3 px-4 font-semibold w-[9%] text-center whitespace-nowrap">Content</th>
+                        <th class="py-3 px-4 font-semibold w-[10%] text-center whitespace-nowrap">Rack Location</th>
+                        <th class="py-3 px-4 font-semibold w-[8%] text-center whitespace-nowrap">Notes</th>
+                        <th class="py-3 px-4 font-semibold w-[9%] text-center whitespace-nowrap">Action</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
                     @forelse($documents as $doc)
-                        @php
-                            $rawContent = trim((string) ($doc->content ?? ''));
-                            $displayType = $rawContent !== '' ? $rawContent : $doc->display_content;
-                        @endphp
                         <tr class="hover:bg-slate-50/80 transition">
-                            <td class="py-3.5 px-4 font-semibold text-slate-400">
+                            <td class="py-3.5 px-4 w-[4%] align-middle text-center font-semibold text-slate-400 whitespace-nowrap">
                                 {{ str_pad(($documents->firstItem() ?? 1) + $loop->index, 2, '0', STR_PAD_LEFT) }}
                             </td>
-                            <td class="py-3.5 px-4 font-bold text-[#0F294A] whitespace-nowrap w-28 max-w-[110px]">
+                            <td class="py-3.5 px-4 w-[11%] align-middle text-left font-bold text-[#0F294A] whitespace-nowrap">
                                 {{ $doc->document_no }}
                             </td>
-                            <td class="py-3.5 px-4 font-medium text-slate-800 w-[26%] min-w-[260px]">
+                            <td class="py-3.5 px-4 w-[27%] align-middle text-left font-medium text-slate-800 leading-relaxed">
                                 {{ $doc->title ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 w-[20%] min-w-[190px]">
+                            <td class="py-3.5 px-4 w-[22%] align-middle text-left">
                                 @if($doc->vendor)
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex items-center gap-2.5">
                                         <span class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-extrabold flex items-center justify-center shrink-0">
                                             {{ $doc->vendor_code }}
                                         </span>
-                                        <span class="font-medium text-slate-700">{{ $doc->vendor }}</span>
+                                        <span class="font-medium text-slate-700 leading-snug">{{ $doc->vendor }}</span>
                                     </div>
                                 @else
                                     <span class="text-slate-400">-</span>
                                 @endif
                             </td>
-                            <td class="py-3.5 px-4 text-slate-600">
+                            <td class="py-3.5 px-4 w-[9%] align-middle text-center text-slate-600">
                                 {{ $doc->content ?: '-' }}
                             </td>
-                            <td class="py-3.5 px-4 whitespace-nowrap">
-                                @if($doc->rack)
-                                    <a
-                                        href="{{ route('dashboard', array_filter(['search' => $search, 'vendor' => $vendorFilter, 'type' => $typeFilter, 'rack' => $doc->rack])) }}"
-                                        class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
-                                        title="Filter hanya dokumen di {{ $doc->rack }}"
-                                    >
-                                        {{ $doc->rack }}
-                                    </a>
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
+                            <td class="py-3.5 px-4 w-[10%] align-middle text-center whitespace-nowrap">
+                                <div class="flex items-center justify-center">
+                                    @if($doc->rack)
+                                        <a
+                                            href="{{ route('dashboard', array_filter(['search' => $search, 'vendor' => $vendorFilter, 'rack' => $doc->rack])) }}"
+                                            class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
+                                            title="Filter hanya dokumen di {{ $doc->rack }}"
+                                        >
+                                            {{ $doc->rack }}
+                                        </a>
+                                    @else
+                                        <span class="text-slate-400">-</span>
+                                    @endif
+                                </div>
                             </td>
-                            <td class="py-3.5 px-4 text-slate-500 max-w-[180px]">
+                            <td class="py-3.5 px-4 w-[8%] align-middle text-center text-slate-500">
                                 {{ $doc->notes ?: '-' }}
                             </td>
-                            <td class="py-3.5 pl-4 pr-5 text-center whitespace-nowrap">
-                                <div class="inline-flex items-center justify-center gap-1.5">
+                            <td class="py-3.5 px-4 w-[9%] align-middle text-center whitespace-nowrap">
+                                <div class="inline-flex items-center justify-center gap-2">
                                     <button
                                         type="button"
                                         title="View Document Details"
                                         data-doc-no="{{ $doc->document_no }}"
                                         data-vendor="{{ $doc->vendor ?? '-' }}"
                                         data-title="{{ $doc->title ?? '-' }}"
-                                        data-content="{{ $displayType }}"
+                                        data-content="{{ $doc->content ?: '-' }}"
                                         data-rack="{{ $doc->rack ?? '-' }}"
                                         data-notes="{{ $doc->notes ?? '-' }}"
                                         data-file-name="{{ $doc->file_path ? basename($doc->file_path) : '' }}"
@@ -288,14 +276,20 @@
                                             <i class="fas fa-download text-[11px]"></i>
                                         </button>
                                     @endif
-                                    <button
-                                        type="button"
-                                        title="More options"
-                                        onclick="openFloatingActionMenu(event, this, '{{ route('documents.edit', $doc->id) }}', '{{ route('documents.destroy', $doc->id) }}', '{{ e($doc->document_no) }}', '{{ e($doc->title ?? '-') }}')"
-                                        class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition"
-                                    >
-                                        <i class="fas fa-ellipsis-h text-[11px]"></i>
-                                    </button>
+                                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                                        <button
+                                            type="button"
+                                            title="More options"
+                                            data-edit-url="{{ route('documents.edit', $doc->id) }}"
+                                            data-delete-url="{{ route('documents.destroy', $doc->id) }}"
+                                            data-doc-no="{{ $doc->document_no }}"
+                                            data-doc-title="{{ $doc->title ?? '-' }}"
+                                            onclick="openFloatingActionMenu(event, this)"
+                                            class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition"
+                                        >
+                                            <i class="fas fa-ellipsis-h text-[11px]"></i>
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
@@ -389,7 +383,7 @@
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                 <div style="background:#F8FAFC;padding:12px;border-radius:12px;border:1px solid #E2E8F0;">
-                    <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Content Type</div>
+                    <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Content</div>
                     <div style="font-weight:700;color:#1E293B;margin-top:3px;" id="modalDocContent"></div>
                 </div>
                 <div style="background:#F8FAFC;padding:12px;border-radius:12px;border:1px solid #E2E8F0;">
@@ -402,16 +396,18 @@
             <div style="background:#F8FAFC;padding:12px 14px;border-radius:12px;border:1px solid #E2E8F0;">
                 <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:8px;">Document File (PDF)</div>
 
-                <form id="modalPdfUploadForm" method="POST" action="" enctype="multipart/form-data" style="display:none;">
-                    @csrf
-                    <input
-                        type="file"
-                        id="modalPdfInput"
-                        name="file"
-                        accept="application/pdf,.pdf"
-                        onchange="if (this.files.length) document.getElementById('modalPdfUploadForm').submit();"
-                    >
-                </form>
+                @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                    <form id="modalPdfUploadForm" method="POST" action="" enctype="multipart/form-data" style="display:none;">
+                        @csrf
+                        <input
+                            type="file"
+                            id="modalPdfInput"
+                            name="file"
+                            accept="application/pdf,.pdf"
+                            onchange="if (this.files.length) document.getElementById('modalPdfUploadForm').submit();"
+                        >
+                    </form>
+                @endif
 
                 <div id="modalFileAttached" style="display:none;flex-direction:column;gap:10px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
@@ -424,37 +420,41 @@
                         <span style="padding:3px 8px;border-radius:999px;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;font-size:11px;font-weight:700;flex-shrink:0;">Attached</span>
                     </div>
 
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                        <button
-                            type="button"
-                            onclick="document.getElementById('modalPdfInput').click();"
-                            style="padding:8px 12px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;"
-                        >
-                            Ganti PDF
-                        </button>
-
-                        <form id="modalPdfDeleteForm" method="POST" action="" onsubmit="return confirm('Hapus file PDF dari dokumen ini?');" style="margin:0;">
-                            @csrf
-                            @method('DELETE')
+                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                             <button
-                                type="submit"
-                                style="width:100%;padding:8px 12px;border-radius:9px;border:1px solid #FECACA;background:#FFFFFF;color:#DC2626;font-weight:700;font-size:12px;cursor:pointer;"
+                                type="button"
+                                onclick="document.getElementById('modalPdfInput').click();"
+                                style="padding:8px 12px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;"
                             >
-                                Hapus PDF
+                                Ganti PDF
                             </button>
-                        </form>
-                    </div>
+
+                            <form id="modalPdfDeleteForm" method="POST" action="" onsubmit="return confirm('Hapus file PDF dari dokumen ini?');" style="margin:0;">
+                                @csrf
+                                @method('DELETE')
+                                <button
+                                    type="submit"
+                                    style="width:100%;padding:8px 12px;border-radius:9px;border:1px solid #FECACA;background:#FFFFFF;color:#DC2626;font-weight:700;font-size:12px;cursor:pointer;"
+                                >
+                                    Hapus PDF
+                                </button>
+                            </form>
+                        </div>
+                    @endif
                 </div>
 
                 <div id="modalFileEmpty" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                     <span style="color:#64748B;font-size:12.5px;">Belum ada file PDF</span>
-                    <button
-                        type="button"
-                        onclick="document.getElementById('modalPdfInput').click();"
-                        style="padding:7px 14px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;"
-                    >
-                        <i class="fas fa-plus" style="margin-right:4px;"></i>Tambah PDF
-                    </button>
+                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                        <button
+                            type="button"
+                            onclick="document.getElementById('modalPdfInput').click();"
+                            style="padding:7px 14px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;"
+                        >
+                            <i class="fas fa-plus" style="margin-right:4px;"></i>Tambah PDF
+                        </button>
+                    @endif
                 </div>
             </div>
         </div>
@@ -474,6 +474,7 @@
     </div>
 </div>
 
+@if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
 <!-- SHARED FLOATING ACTION DROPDOWN -->
 <div
     id="floatingActionMenu"
@@ -541,6 +542,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <script>
     function openDocModalFromButton(btn) {
@@ -560,9 +562,15 @@
         const deleteForm = document.getElementById('modalPdfDeleteForm');
         const pdfInput = document.getElementById('modalPdfInput');
 
-        uploadForm.action = d.pdfUploadUrl || '';
-        deleteForm.action = d.pdfDeleteUrl || '';
-        pdfInput.value = '';
+        if (uploadForm) {
+            uploadForm.action = d.pdfUploadUrl || '';
+        }
+        if (deleteForm) {
+            deleteForm.action = d.pdfDeleteUrl || '';
+        }
+        if (pdfInput) {
+            pdfInput.value = '';
+        }
 
         if (d.fileName && d.viewUrl) {
             document.getElementById('modalFileName').textContent = d.fileName;
@@ -596,15 +604,21 @@
         activeActionTrigger = null;
     }
 
-    function openFloatingActionMenu(event, buttonEl, editUrl, deleteUrl, docNo, title) {
+    function openFloatingActionMenu(event, buttonEl) {
         event.stopPropagation();
         const menu = document.getElementById('floatingActionMenu');
+        if (!menu) return;
         const isOpenForSame = !menu.classList.contains('hidden') && activeActionTrigger === buttonEl;
 
         if (isOpenForSame) {
             closeFloatingActionMenu();
             return;
         }
+
+        const editUrl = buttonEl.dataset.editUrl || '#';
+        const deleteUrl = buttonEl.dataset.deleteUrl || '';
+        const docNo = buttonEl.dataset.docNo || '-';
+        const title = buttonEl.dataset.docTitle || '-';
 
         document.getElementById('floatingEditLink').href = editUrl;
         document.getElementById('floatingDeleteBtn').onclick = function () {

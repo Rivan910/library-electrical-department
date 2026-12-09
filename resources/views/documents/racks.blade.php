@@ -127,7 +127,12 @@
                                 </svg>
                             </span>
 
-                            @if ($needsAttention)
+                            @if (!($rack['is_active'] ?? true))
+                                <span class="bg-amber-50 text-amber-700 border border-amber-200/80 rounded-md px-2 py-0.5 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    <span>Maintenance</span>
+                                </span>
+                            @elseif ($needsAttention)
                                 <span class="bg-amber-50 text-amber-700 border border-amber-200/70 rounded-md px-2 py-0.5 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
@@ -229,6 +234,12 @@
                         <span class="text-[11px] font-bold text-blue-600 uppercase tracking-wider">SELECTED RACK</span>
                         <div class="flex items-center gap-2.5">
                             <h2 class="text-xl font-extrabold text-slate-900">{{ $selectedRack }}</h2>
+                            @if (!($selectedRackInfo['is_active'] ?? true))
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    Maintenance
+                                </span>
+                            @endif
                         </div>
                         <p class="text-xs text-slate-500 mt-0.5">Workshop Storage Rack {{ $selectedRack }} &mdash; Electrical Department Technical Archive</p>
                     </div>
@@ -268,7 +279,7 @@
                 <form method="GET" action="{{ route('documents.racks') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                     <input type="hidden" name="rack" value="{{ $selectedRack }}">
 
-                    <div class="md:col-span-5 relative">
+                    <div class="md:col-span-7 relative">
                         <i class="fas fa-search text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
                         <input
                             type="text"
@@ -277,19 +288,6 @@
                             placeholder="Search by Document No, Title, or Vendor..."
                             class="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-blue-500"
                         >
-                    </div>
-
-                    <div class="md:col-span-3">
-                        <select
-                            name="type"
-                            onchange="this.form.submit()"
-                            class="w-full py-2 px-3 text-xs rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-blue-500"
-                        >
-                            <option value="">All document types</option>
-                            @foreach ($types as $t)
-                                <option value="{{ $t }}" {{ $typeFilter === $t ? 'selected' : '' }}>{{ $t }}</option>
-                            @endforeach
-                        </select>
                     </div>
 
                     <div class="md:col-span-3">
@@ -305,7 +303,7 @@
                         </select>
                     </div>
 
-                    <div class="md:col-span-1">
+                    <div class="md:col-span-2">
                         <button
                             type="submit"
                             class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm"
@@ -321,7 +319,7 @@
             <div class="px-6 py-3 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="font-semibold text-slate-700">
                     Documents stored in <span class="text-blue-600 font-bold">{{ $selectedRack }}</span>
-                    @if ($search !== '' || $typeFilter !== '' || $vendorFilter !== '')
+                    @if ($search !== '' || $vendorFilter !== '')
                         <span class="mx-1.5 text-slate-300">&bull;</span>
                         <a href="{{ route('documents.racks', ['rack' => $selectedRack]) }}" class="text-blue-600 hover:underline font-semibold">Reset Filter</a>
                     @endif
@@ -336,71 +334,62 @@
                 <table class="w-full text-left border-collapse">
                     <thead class="bg-[#103766] text-white text-[11px] uppercase tracking-wider">
                         <tr>
-                            <th class="py-3 px-4 font-semibold w-12">No</th>
-                            <th class="py-3 px-4 font-semibold">Document Number</th>
-                            <th class="py-3 px-4 font-semibold">Document Title</th>
-                            <th class="py-3 px-4 font-semibold">Vendor</th>
-                            <th class="py-3 px-4 font-semibold">Content</th>
-                            <th class="py-3 px-4 font-semibold">Rack Location</th>
-                            <th class="py-3 px-4 font-semibold">Notes</th>
-                            <th class="py-3 px-4 font-semibold text-center w-32">Action</th>
+                            <th class="py-3 px-4 font-semibold w-[4%] text-center whitespace-nowrap">No</th>
+                            <th class="py-3 px-4 font-semibold w-[11%] text-left whitespace-nowrap">Document Number</th>
+                            <th class="py-3 px-4 font-semibold w-[27%] text-left">Document Title</th>
+                            <th class="py-3 px-4 font-semibold w-[22%] text-left">Vendor</th>
+                            <th class="py-3 px-4 font-semibold w-[9%] text-center whitespace-nowrap">Content</th>
+                            <th class="py-3 px-4 font-semibold w-[10%] text-center whitespace-nowrap">Rack Location</th>
+                            <th class="py-3 px-4 font-semibold w-[8%] text-center whitespace-nowrap">Notes</th>
+                            <th class="py-3 px-4 font-semibold w-[9%] text-center whitespace-nowrap">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
                         @forelse ($documents as $doc)
-                            @php
-                                $rawContent = trim((string) ($doc->content ?? ''));
-                                $displayType = $rawContent !== '' ? $rawContent : $doc->display_content;
-                                $typeBadgeClass = match (strtolower($displayType)) {
-                                    'drawing' => 'bg-blue-50 text-blue-700 border-blue-200',
-                                    'manual' => 'bg-amber-50 text-amber-700 border-amber-200',
-                                    'parts list' => 'bg-purple-50 text-purple-700 border-purple-200',
-                                    'electrical doc' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-                                    default => 'bg-slate-100 text-slate-700 border-slate-200',
-                                };
-                            @endphp
                             <tr class="hover:bg-slate-50/80 transition">
-                                <td class="py-3.5 px-4 font-semibold text-slate-400">
+                                <td class="py-3.5 px-4 w-[4%] align-middle text-center font-semibold text-slate-400 whitespace-nowrap">
                                     {{ str_pad(($documents->firstItem() ?? 1) + $loop->index, 2, '0', STR_PAD_LEFT) }}
                                 </td>
-                                <td class="py-3.5 px-4 font-bold text-[#0F294A] whitespace-nowrap">
+                                <td class="py-3.5 px-4 w-[11%] align-middle text-left font-bold text-[#0F294A] whitespace-nowrap">
                                     {{ $doc->document_no }}
                                 </td>
-                                <td class="py-3.5 px-4 font-medium text-slate-800 max-w-xs">
+                                <td class="py-3.5 px-4 w-[27%] align-middle text-left font-medium text-slate-800 leading-relaxed">
                                     {{ $doc->title ?: '-' }}
                                 </td>
-                                <td class="py-3.5 px-4">
+                                <td class="py-3.5 px-4 w-[22%] align-middle text-left">
                                     @if ($doc->vendor)
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex items-center gap-2.5">
                                             <span class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-extrabold flex items-center justify-center shrink-0">
                                                 {{ $doc->vendor_code }}
                                             </span>
-                                            <span class="font-medium text-slate-700">{{ $doc->vendor }}</span>
+                                            <span class="font-medium text-slate-700 leading-snug">{{ $doc->vendor }}</span>
                                         </div>
                                     @else
                                         <span class="text-slate-400">-</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-600">
+                                <td class="py-3.5 px-4 w-[9%] align-middle text-center text-slate-600">
                                     {{ $doc->content ?: '-' }}
                                 </td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        {{ $doc->rack }}
-                                    </span>
+                                <td class="py-3.5 px-4 w-[10%] align-middle text-center whitespace-nowrap">
+                                    <div class="flex items-center justify-center">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            {{ $doc->rack }}
+                                        </span>
+                                    </div>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-500 max-w-[180px]">
+                                <td class="py-3.5 px-4 w-[8%] align-middle text-center text-slate-500">
                                     {{ $doc->notes ?: '-' }}
                                 </td>
-                                <td class="py-3.5 px-4">
-                                    <div class="flex items-center justify-center gap-1.5">
+                                <td class="py-3.5 px-4 w-[9%] align-middle text-center whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-center gap-2">
                                         <button
                                             type="button"
                                             title="View Document Details"
                                             data-doc-no="{{ $doc->document_no }}"
                                             data-vendor="{{ $doc->vendor ?? '-' }}"
                                             data-title="{{ $doc->title ?? '-' }}"
-                                            data-content="{{ $displayType }}"
+                                            data-content="{{ $doc->content ?: '-' }}"
                                             data-rack="{{ $doc->rack ?? '-' }}"
                                             data-notes="{{ $doc->notes ?? '-' }}"
                                             data-file-name="{{ $doc->file_path ? basename($doc->file_path) : '' }}"
@@ -430,14 +419,20 @@
                                                 <i class="fas fa-download text-[11px]"></i>
                                             </button>
                                         @endif
-                                        <button
-                                            type="button"
-                                            title="More options"
-                                            onclick="openFloatingActionMenu(event, this, '{{ route('documents.edit', $doc->id) }}', '{{ route('documents.destroy', $doc->id) }}', '{{ e($doc->document_no) }}', '{{ e($doc->title ?? '-') }}')"
-                                            class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center"
-                                        >
-                                            <i class="fas fa-ellipsis-h text-[11px]"></i>
-                                        </button>
+                                        @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                                            <button
+                                                type="button"
+                                                title="More options"
+                                                data-edit-url="{{ route('documents.edit', $doc->id) }}"
+                                                data-delete-url="{{ route('documents.destroy', $doc->id) }}"
+                                                data-doc-no="{{ $doc->document_no }}"
+                                                data-doc-title="{{ $doc->title ?? '-' }}"
+                                                onclick="openFloatingActionMenu(event, this)"
+                                                class="w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center"
+                                            >
+                                                <i class="fas fa-ellipsis-h text-[11px]"></i>
+                                            </button>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>
@@ -532,7 +527,7 @@
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                 <div style="background:#F8FAFC;padding:12px;border-radius:12px;border:1px solid #E2E8F0;">
-                    <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Content Type</div>
+                    <div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Content</div>
                     <div style="font-weight:700;color:#1E293B;margin-top:3px;" id="modalDocContent"></div>
                 </div>
                 <div style="background:#F8FAFC;padding:12px;border-radius:12px;border:1px solid #E2E8F0;">
@@ -555,9 +550,11 @@
                 </div>
                 <div id="modalFileEmpty" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                     <span style="color:#64748B;font-size:12.5px;">No digital file attached yet</span>
-                    <a id="modalAttachFileLink" href="#" style="color:#2563EB;font-weight:700;font-size:12px;text-decoration:none;white-space:nowrap;">
-                        <i class="fas fa-paperclip" style="margin-right:4px;"></i>Upload / Attach File
-                    </a>
+                    @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
+                        <a id="modalAttachFileLink" href="#" style="color:#2563EB;font-weight:700;font-size:12px;text-decoration:none;white-space:nowrap;">
+                            <i class="fas fa-paperclip" style="margin-right:4px;"></i>Upload / Attach File
+                        </a>
+                    @endif
                 </div>
             </div>
         </div>
@@ -577,6 +574,7 @@
     </div>
 </div>
 
+@if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
 <!-- SHARED FLOATING ACTION DROPDOWN -->
 <div
     id="floatingActionMenu"
@@ -644,6 +642,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <script>
     function openDocModalFromButton(btn) {
@@ -672,7 +671,9 @@
         } else {
             attachedBox.style.display = 'none';
             emptyBox.style.display = 'flex';
-            attachLink.href = d.editUrl || '#';
+            if (attachLink) {
+                attachLink.href = d.editUrl || '#';
+            }
             viewBtn.style.display = 'none';
             downloadBtn.style.display = 'none';
         }
@@ -694,15 +695,21 @@
         activeActionTrigger = null;
     }
 
-    function openFloatingActionMenu(event, buttonEl, editUrl, deleteUrl, docNo, title) {
+    function openFloatingActionMenu(event, buttonEl) {
         event.stopPropagation();
         const menu = document.getElementById('floatingActionMenu');
+        if (!menu) return;
         const isOpenForSame = !menu.classList.contains('hidden') && activeActionTrigger === buttonEl;
 
         if (isOpenForSame) {
             closeFloatingActionMenu();
             return;
         }
+
+        const editUrl = buttonEl.dataset.editUrl || '#';
+        const deleteUrl = buttonEl.dataset.deleteUrl || '';
+        const docNo = buttonEl.dataset.docNo || '-';
+        const title = buttonEl.dataset.docTitle || '-';
 
         document.getElementById('floatingEditLink').href = editUrl;
         document.getElementById('floatingDeleteBtn').onclick = function () {

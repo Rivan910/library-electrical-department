@@ -87,8 +87,6 @@ class SettingController extends Controller
 
         $users = User::query()->orderBy('id')->get();
         $userStatuses = $this->getUserStatuses();
-        $documentTypes = DocumentController::getDistinctDocumentTypes();
-        $documentSettings = $this->getDocumentSettings();
 
         return view('settings.index', [
             'user' => $request->user(),
@@ -96,8 +94,6 @@ class SettingController extends Controller
             'rackStats' => $rackStats,
             'users' => $users,
             'userStatuses' => $userStatuses,
-            'documentTypes' => $documentTypes,
-            'documentSettings' => $documentSettings,
             'maskedSpreadsheetId' => $this->maskSpreadsheetId($spreadsheetId),
             'isSpreadsheetConfigured' => $isSpreadsheetConfigured,
             'libraryTab' => $libraryTab,
@@ -129,21 +125,19 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'username' => [
                 'required',
                 'string',
-                'lowercase',
                 'max:255',
-                Rule::unique(User::class)->ignore($user->id),
+                Rule::unique(User::class, 'username')->ignore($user->id),
             ],
-            'avatar' => ['nullable', 'file', 'extensions:jpg,jpeg,png', 'max:2048'],
+            'avatar' => ['nullable', 'file', 'extensions:jpg,jpeg,png', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
 
-        $user->name = $validated['name'];
-        $user->email = $validated['email'];
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
+        $user->name = trim($validated['name']);
+        $user->username = trim($validated['username']);
+        if (!$user->email) {
+            $user->email = $this->generateUniqueInternalEmail($user->username, $user->id);
         }
 
         $uploadedAvatar = false;
@@ -198,12 +192,19 @@ class SettingController extends Controller
     public function showAvatar(User $user)
     {
         $path = $user->avatar_path;
-        if (!$path || !Storage::disk('public')->exists($path)) {
+        if (!$path || str_contains($path, '..') || str_contains($path, "\0") || !Storage::disk('public')->exists($path)) {
             abort(404);
         }
 
-        return response()->file(Storage::disk('public')->path($path), [
+        $diskRoot = realpath(Storage::disk('public')->path(''));
+        $fullPath = realpath(Storage::disk('public')->path($path));
+        if ($diskRoot === false || $fullPath === false || !str_starts_with($fullPath, $diskRoot . DIRECTORY_SEPARATOR)) {
+            abort(404);
+        }
+
+        return response()->file($fullPath, [
             'Cache-Control' => 'no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -258,37 +259,6 @@ class SettingController extends Controller
             ->route('settings.index')
             ->with('active_tab', 'profile')
             ->with('success', 'Administrator password updated successfully.');
-    }
-
-    /**
-     * Save document upload & classification preferences.
-     */
-    public function updateDocumentSettings(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'default_document_type' => ['required', 'string', Rule::in(['Drawing', 'Electrical Doc', 'Parts List', 'Manual'])],
-            'max_upload_size' => ['required', 'integer', Rule::in([10, 25, 50])],
-            'default_status' => ['required', 'string', Rule::in(['available', 'unavailable'])],
-            'allowed_formats' => ['required', 'array', 'min:1'],
-            'allowed_formats.*' => ['string', Rule::in(['PDF', 'DOCX', 'XLSX'])],
-        ]);
-
-        $payload = [
-            'default_document_type' => $validated['default_document_type'],
-            'max_upload_size' => (int) $validated['max_upload_size'],
-            'default_status' => $validated['default_status'],
-            'allowed_formats' => array_values(array_unique($validated['allowed_formats'])),
-        ];
-
-        Storage::disk('local')->put(
-            'settings/document.json',
-            json_encode($payload, JSON_PRETTY_PRINT)
-        );
-
-        return redirect()
-            ->route('settings.index')
-            ->with('active_tab', 'documents')
-            ->with('success', 'Document settings saved successfully.');
     }
 
     /**
@@ -383,6 +353,63 @@ class SettingController extends Controller
     }
 
     /**
+     * Update an existing rack's details and status.
+     */
+    public function updateRack(Request $request, string $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rack_number' => ['required', 'string', 'max:20'],
+            'rack_name' => ['required', 'string', 'max:100'],
+            'rack_description' => ['nullable', 'string', 'max:255'],
+            'rack_status' => ['required', 'string', Rule::in(['Active', 'Maintenance'])],
+        ]);
+
+        $racks = $this->getRacks();
+        $normalizedCode = strtoupper(trim($validated['rack_number']));
+        $targetIndex = null;
+        $oldCode = null;
+
+        foreach ($racks as $index => $existing) {
+            if ((string) ($existing['id'] ?? '') === $id) {
+                $targetIndex = $index;
+                $oldCode = (string) ($existing['code'] ?? '');
+                continue;
+            }
+
+            if (strtoupper((string) ($existing['code'] ?? '')) === $normalizedCode) {
+                return redirect()
+                    ->route('settings.index')
+                    ->withInput()
+                    ->with('active_tab', 'racks')
+                    ->withErrors(['rack_number' => "Rack {$normalizedCode} already exists."]);
+            }
+        }
+
+        if ($targetIndex === null) {
+            return redirect()
+                ->route('settings.index')
+                ->with('active_tab', 'racks')
+                ->with('error', 'Rack not found.');
+        }
+
+        $racks[$targetIndex]['code'] = $normalizedCode;
+        $racks[$targetIndex]['name'] = trim($validated['rack_name']);
+        $racks[$targetIndex]['description'] = trim((string) ($validated['rack_description'] ?? '')) ?: '-';
+        $racks[$targetIndex]['status'] = $validated['rack_status'];
+
+        $this->persistRacks($racks);
+
+        if ($oldCode !== null && $oldCode !== '' && $oldCode !== $normalizedCode) {
+            Document::where('rack', $oldCode)->update(['rack' => $normalizedCode]);
+        }
+
+        return redirect()
+            ->route('settings.index')
+            ->with('active_tab', 'racks')
+            ->with('success', "Rack {$normalizedCode} updated successfully.");
+    }
+
+    /**
      * Create a new user account from the User Management tab.
      */
     public function storeUser(Request $request): RedirectResponse
@@ -393,8 +420,8 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'password' => ['required', 'string', 'min:6'],
+            'username' => ['required', 'string', 'max:255', Rule::unique(User::class, 'username')],
+            'password' => ['required', 'string', 'min:8'],
             'role' => ['required', 'string', Rule::in([
                 'Admin',
                 'Administrator',
@@ -402,16 +429,17 @@ class SettingController extends Controller
                 'admin',
                 'viewer',
             ])],
-            'status' => ['required', 'string', Rule::in(['Active', 'Inactive'])],
         ]);
 
         $normalizedRole = in_array(strtolower($validated['role']), ['admin', 'administrator'], true)
             ? 'admin'
             : 'viewer';
 
+        $username = trim($validated['username']);
         $attributes = [
             'name' => trim($validated['name']),
-            'email' => $validated['email'],
+            'username' => $username,
+            'email' => $this->generateUniqueInternalEmail($username),
             'password' => Hash::make($validated['password']),
         ];
 
@@ -419,15 +447,7 @@ class SettingController extends Controller
             $attributes['role'] = $normalizedRole;
         }
 
-        if (Schema::hasColumn('users', 'status')) {
-            $attributes['status'] = $validated['status'];
-        }
-
         $createdUser = User::create($attributes);
-
-        $statuses = $this->getUserStatuses();
-        $statuses[(string) $createdUser->id] = $validated['status'];
-        $this->persistUserStatuses($statuses);
 
         return redirect()
             ->route('settings.index')
@@ -446,15 +466,13 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'username' => [
                 'required',
                 'string',
-                'lowercase',
-                'email',
                 'max:255',
-                Rule::unique(User::class, 'email')->ignore($user->id),
+                Rule::unique(User::class, 'username')->ignore($user->id),
             ],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8'],
             'role' => ['required', 'string', Rule::in([
                 'Admin',
                 'Administrator',
@@ -462,18 +480,18 @@ class SettingController extends Controller
                 'admin',
                 'viewer',
             ])],
-            'status' => ['required', 'string', Rule::in(['Active', 'Inactive'])],
         ]);
 
         $normalizedRole = in_array(strtolower($validated['role']), ['admin', 'administrator'], true)
             ? 'admin'
             : 'viewer';
 
+        $username = trim($validated['username']);
         $user->name = trim($validated['name']);
-        $user->email = $validated['email'];
+        $user->username = $username;
 
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
+        if (!$user->email || str_ends_with(strtolower((string) $user->email), '@p611.local')) {
+            $user->email = $this->generateUniqueInternalEmail($username, $user->id);
         }
 
         if ($request->filled('password')) {
@@ -484,15 +502,7 @@ class SettingController extends Controller
             $user->role = $normalizedRole;
         }
 
-        if (Schema::hasColumn('users', 'status')) {
-            $user->status = $validated['status'];
-        }
-
         $user->save();
-
-        $statuses = $this->getUserStatuses();
-        $statuses[(string) $user->id] = $validated['status'];
-        $this->persistUserStatuses($statuses);
 
         return redirect()
             ->route('settings.index')
@@ -556,6 +566,29 @@ class SettingController extends Controller
             ->with('success', "User {$deletedName} deleted successfully.");
     }
 
+    private function generateUniqueInternalEmail(string $username, ?int $ignoreUserId = null): string
+    {
+        $localPart = strtolower((string) preg_replace('/[^a-zA-Z0-9._-]/', '', $username));
+        if ($localPart === '') {
+            $localPart = 'user';
+        }
+
+        $candidate = $localPart . '@p611.local';
+        $counter = 1;
+
+        while (
+            User::query()
+                ->where('email', $candidate)
+                ->when($ignoreUserId !== null, fn (Builder $q) => $q->where('id', '!=', $ignoreUserId))
+                ->exists()
+        ) {
+            $candidate = $localPart . $counter . '@p611.local';
+            $counter++;
+        }
+
+        return $candidate;
+    }
+
     private function getUserStatuses(): array
     {
         if (!Storage::disk('local')->exists('settings/user_statuses.json')) {
@@ -597,6 +630,25 @@ class SettingController extends Controller
     /**
      * Read persisted racks or seed R-01 through R-12 by default.
      */
+    public static function getConfiguredRacks(): array
+    {
+        return (new self())->getRacks();
+    }
+
+    /**
+     * Return rack codes that are currently Active.
+     */
+    public static function getActiveRackCodes(): array
+    {
+        return array_values(array_map(
+            fn (array $rack) => $rack['code'],
+            array_filter(
+                self::getConfiguredRacks(),
+                fn (array $rack) => strtolower((string) ($rack['status'] ?? 'Active')) === 'active'
+            )
+        ));
+    }
+
     private function getRacks(): array
     {
         if (!Storage::disk('local')->exists('settings/racks.json')) {
@@ -614,7 +666,12 @@ class SettingController extends Controller
             return $defaults;
         }
 
-        return array_values($decoded);
+        return array_values(array_map(function (array $rack): array {
+            $status = strtolower((string) ($rack['status'] ?? 'Active'));
+            $rack['status'] = $status === 'maintenance' ? 'Maintenance' : 'Active';
+
+            return $rack;
+        }, $decoded));
     }
 
     private function persistRacks(array $racks): void
@@ -657,53 +714,13 @@ class SettingController extends Controller
     }
 
     /**
-     * Read persisted document preferences with workshop defaults.
-     */
-    private function getDocumentSettings(): array
-    {
-        $defaults = [
-            'default_document_type' => 'Drawing',
-            'max_upload_size' => 50,
-            'default_status' => 'available',
-            'allowed_formats' => ['PDF', 'DOCX', 'XLSX'],
-        ];
-
-        if (!Storage::disk('local')->exists('settings/document.json')) {
-            return $defaults;
-        }
-
-        $decoded = json_decode((string) Storage::disk('local')->get('settings/document.json'), true);
-        if (!is_array($decoded)) {
-            return $defaults;
-        }
-
-        $allowedFormats = array_values(array_intersect(
-            ['PDF', 'DOCX', 'XLSX'],
-            is_array($decoded['allowed_formats'] ?? null) ? $decoded['allowed_formats'] : $defaults['allowed_formats']
-        ));
-
-        return [
-            'default_document_type' => in_array($decoded['default_document_type'] ?? '', ['Drawing', 'Electrical Doc', 'Parts List', 'Manual'], true)
-                ? $decoded['default_document_type']
-                : $defaults['default_document_type'],
-            'max_upload_size' => in_array((int) ($decoded['max_upload_size'] ?? 0), [10, 25, 50], true)
-                ? (int) $decoded['max_upload_size']
-                : $defaults['max_upload_size'],
-            'default_status' => in_array($decoded['default_status'] ?? '', ['available', 'unavailable'], true)
-                ? $decoded['default_status']
-                : $defaults['default_status'],
-            'allowed_formats' => $allowedFormats !== [] ? $allowedFormats : $defaults['allowed_formats'],
-        ];
-    }
-
-    /**
      * Trigger a manual synchronization with Google Sheets.
      */
     public function syncNow(Request $request): RedirectResponse
     {
-        $returnTab = in_array($request->input('return_tab'), ['profile', 'documents', 'racks', 'users'], true)
+        $returnTab = in_array($request->input('return_tab'), ['profile', 'racks', 'users'], true)
             ? $request->input('return_tab')
-            : 'documents';
+            : 'profile';
 
         try {
             $googleSheets = app(GoogleSheetsService::class);
@@ -744,12 +761,12 @@ class SettingController extends Controller
 
             return redirect()
                 ->route('settings.index')
-                ->with('active_tab', 'documents')
+                ->with('active_tab', 'profile')
                 ->with('success', 'Application, route, config, and view caches cleared successfully.');
         } catch (Throwable $e) {
             return redirect()
                 ->route('settings.index')
-                ->with('active_tab', 'documents')
+                ->with('active_tab', 'profile')
                 ->with('error', 'Failed to clear application cache: ' . $e->getMessage());
         }
     }

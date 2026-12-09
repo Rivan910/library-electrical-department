@@ -137,14 +137,14 @@
                                 @error('vendor')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-slate-700">Document Type <span class="text-red-600">*</span></label>
-                                <input type="text" name="document_type" id="document_type" list="document_type_options" value="{{ $prefillType }}" placeholder="e.g. Drawing, Electrical Doc, Parts List" required class="mt-1 block w-full rounded border-slate-300 focus:border-blue-500 focus:ring-blue-500" />
-                                <datalist id="document_type_options">
-                                    @foreach($documentTypes ?? ['Drawing', 'Electrical Doc', 'Parts List'] as $docType)
-                                        <option value="{{ $docType }}"></option>
+                                <label class="block text-sm font-medium text-slate-700">Content</label>
+                                <input type="text" name="content" id="content" list="content_options" value="{{ old('content', $document->content) }}" placeholder="e.g. Manual Book, Wiring Diagram, Sparepart List" class="mt-1 block w-full rounded border-slate-300 focus:border-blue-500 focus:ring-blue-500" />
+                                <datalist id="content_options">
+                                    @foreach($documentTypes ?? [] as $contentOption)
+                                        <option value="{{ $contentOption }}"></option>
                                     @endforeach
                                 </datalist>
-                                @error('document_type')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
+                                @error('content')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-700">Revision Number</label>
@@ -173,10 +173,12 @@
                                 <label class="block text-sm font-medium text-slate-700">Rack Location <span class="text-red-600">*</span></label>
                                 <select name="rack" required class="mt-1 block w-full rounded border-slate-300 focus:border-blue-500 focus:ring-blue-500">
                                     <option value="" disabled {{ old('rack', $document->rack) ? '' : 'selected' }}>Select rack</option>
-                                    @for ($i = 1; $i <= 12; $i++)
-                                        @php $rackCode = 'R-' . str_pad($i, 2, '0', STR_PAD_LEFT); @endphp
-                                        <option value="{{ $rackCode }}" {{ old('rack', $document->rack) == $rackCode ? 'selected' : '' }}>{{ $rackCode }}</option>
-                                    @endfor
+                                    @foreach ($rackOptions ?? [] as $rackOption)
+                                        @php $rackCode = $rackOption['code']; @endphp
+                                        <option value="{{ $rackCode }}" {{ old('rack', $document->rack) == $rackCode ? 'selected' : '' }}>
+                                            {{ $rackCode }}{{ !($rackOption['is_active'] ?? true) ? ' (Maintenance)' : '' }}
+                                        </option>
+                                    @endforeach
                                 </select>
                                 @error('rack')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
                             </div>
@@ -184,11 +186,6 @@
                                 <label class="block text-sm font-medium text-slate-700">Physical Location / Description</label>
                                 <input type="text" name="physical_location" placeholder="e.g. Cabinet A, shelf 03" value="{{ old('physical_location', $document->physical_location) }}" class="mt-1 block w-full rounded border-slate-300 focus:border-blue-500 focus:ring-blue-500" />
                                 @error('physical_location')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
-                            </div>
-                            <div class="md:col-span-2">
-                                <label class="block text-sm font-medium text-slate-700">Content</label>
-                                <input type="text" name="content" placeholder="e.g. Manual Book, Wiring Diagram, Sparepart List" value="{{ old('content', $document->content) }}" class="mt-1 block w-full rounded border-slate-300 focus:border-blue-500 focus:ring-blue-500" />
-                                @error('content')<p class="text-red-600 text-xs mt-1">{{ $message }}</p>@enderror
                             </div>
                             <div class="lg:col-span-2">
                                 <label class="block text-sm font-medium text-slate-700">Notes</label>

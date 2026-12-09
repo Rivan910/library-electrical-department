@@ -22,7 +22,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->post('/login', [
-            'username' => $user->name,
+            'username' => $user->username,
             'password' => 'password',
         ]);
 
@@ -38,7 +38,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $this->post('/login', [
-            'username' => $user->name,
+            'username' => $user->username,
             'password' => 'wrong-password',
         ]);
 
@@ -53,6 +53,6 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
 
-        $response->assertRedirect('/');
+        $response->assertRedirect(route('login', absolute: false));
     }
 }

@@ -281,8 +281,8 @@
 .wtl-filter-bar {
     padding: 20px 24px 16px;
     display: grid;
-    grid-template-columns: minmax(240px, 2.2fr) repeat(3, minmax(130px, 1fr)) auto;
-    gap: 10px;
+    grid-template-columns: minmax(380px, 3fr) minmax(170px, 1fr) minmax(145px, 0.85fr) auto;
+    gap: 12px;
     align-items: center;
 }
 
@@ -698,7 +698,7 @@
     }
 
     .wtl-filter-bar {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: 1fr 1fr auto;
     }
 
     .wtl-search-input-wrap {

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -23,21 +24,10 @@ class DocumentController extends Controller
     }
 
     /**
-     * Build dynamic list of document types starting with core defaults
-     * merged case-insensitively with distinct non-empty types in the database.
+     * Build dynamic list of distinct non-empty Content values from the database.
      */
     public static function getDistinctDocumentTypes(): array
     {
-        $defaults = ['Drawing', 'Electrical Doc', 'Parts List'];
-
-        $dbTypes = Document::query()
-            ->whereNotNull('type')
-            ->where('type', '!=', '')
-            ->distinct()
-            ->orderBy('type')
-            ->pluck('type')
-            ->all();
-
         $dbContents = Document::query()
             ->whereNotNull('content')
             ->where('content', '!=', '')
@@ -49,13 +39,13 @@ class DocumentController extends Controller
         $merged = [];
         $seen = [];
 
-        foreach (array_merge($defaults, $dbTypes, $dbContents) as $raw) {
+        foreach ($dbContents as $raw) {
             $value = trim((string) $raw);
             if ($value === '') {
                 continue;
             }
             $lower = strtolower($value);
-            if ($lower === 'specification' || isset($seen[$lower])) {
+            if (isset($seen[$lower])) {
                 continue;
             }
             $seen[$lower] = true;
@@ -70,9 +60,46 @@ class DocumentController extends Controller
      */
     public function browseByRack(Request $request)
     {
-        $rackCodes = array_map(fn ($i) => sprintf('R-%02d', $i), range(1, 12));
-        $requestedRack = strtoupper(trim((string) $request->input('rack', 'R-01')));
-        $selectedRack = in_array($requestedRack, $rackCodes, true) ? $requestedRack : 'R-01';
+        $configuredRacks = SettingController::getConfiguredRacks();
+        $rackStatusMap = [];
+        $rackCodes = [];
+
+        foreach ($configuredRacks as $rack) {
+            $code = strtoupper(trim((string) ($rack['code'] ?? '')));
+            if ($code === '' || isset($rackStatusMap[$code])) {
+                continue;
+            }
+            $rackStatusMap[$code] = strtolower((string) ($rack['status'] ?? 'Active')) === 'maintenance'
+                ? 'Maintenance'
+                : 'Active';
+            $rackCodes[] = $code;
+        }
+
+        // Keep any historical rack codes that still have documents in the database
+        $existingDocRacks = Document::query()
+            ->whereNotNull('rack')
+            ->where('rack', '!=', '')
+            ->distinct()
+            ->orderBy('rack')
+            ->pluck('rack');
+
+        foreach ($existingDocRacks as $docRack) {
+            $code = strtoupper(trim((string) $docRack));
+            if ($code !== '' && !isset($rackStatusMap[$code])) {
+                $rackStatusMap[$code] = 'Maintenance';
+                $rackCodes[] = $code;
+            }
+        }
+
+        if ($rackCodes === []) {
+            $rackCodes = array_map(fn ($i) => sprintf('R-%02d', $i), range(1, 12));
+            foreach ($rackCodes as $code) {
+                $rackStatusMap[$code] = 'Active';
+            }
+        }
+
+        $requestedRack = strtoupper(trim((string) $request->input('rack', $rackCodes[0] ?? 'R-01')));
+        $selectedRack = in_array($requestedRack, $rackCodes, true) ? $requestedRack : ($rackCodes[0] ?? 'R-01');
 
         $totalByRack = Document::query()
             ->selectRaw('rack, COUNT(*) as total')
@@ -100,8 +127,11 @@ class DocumentController extends Controller
         foreach ($rackCodes as $code) {
             $total = (int) ($totalByRack[$code] ?? 0);
             $unavailable = (int) ($unavailableByRack[$code] ?? 0);
+            $status = $rackStatusMap[$code] ?? 'Active';
             $rackStats[] = [
                 'code' => $code,
+                'status' => $status,
+                'is_active' => $status === 'Active',
                 'total_documents' => $total,
                 'unavailable_documents' => $unavailable,
                 'available_documents' => max(0, $total - $unavailable),
@@ -112,7 +142,6 @@ class DocumentController extends Controller
         $selectedRackInfo = collect($rackStats)->firstWhere('code', $selectedRack);
 
         $search = trim((string) $request->input('search', ''));
-        $typeFilter = trim((string) $request->input('type', ''));
         $vendorFilter = trim((string) $request->input('vendor', ''));
 
         $query = Document::query()
@@ -121,25 +150,6 @@ class DocumentController extends Controller
 
         if ($vendorFilter !== '') {
             $query->where('vendor', $vendorFilter);
-        }
-
-        if ($typeFilter !== '') {
-            $query->where(function (Builder $q) use ($typeFilter) {
-                $q->where('content', $typeFilter);
-
-                $lower = strtolower($typeFilter);
-                if ($lower === 'drawing') {
-                    $q->orWhere('title', 'like', '%DRAWING%');
-                } elseif ($lower === 'electrical doc') {
-                    $q->orWhere('title', 'like', '%ELECTRICAL%');
-                } elseif ($lower === 'parts list') {
-                    $q->orWhere('title', 'like', '%PART%')->orWhere('title', 'like', '%LIST%');
-                } elseif ($lower === 'manual') {
-                    $q->orWhere('title', 'like', '%MANUAL%')->orWhere('title', 'like', '%INSTRUCTION%');
-                } elseif ($lower === 'datasheet') {
-                    $q->orWhere('title', 'like', '%DATASHEET%')->orWhere('title', 'like', '%DATA SHEET%');
-                }
-            });
         }
 
         if ($search !== '') {
@@ -155,7 +165,6 @@ class DocumentController extends Controller
 
         $documents = $query->paginate(15)->withQueryString();
         $vendors = $this->getDistinctVendors();
-        $types = self::getDistinctDocumentTypes();
 
         return view('documents.racks', [
             'rackStats' => $rackStats,
@@ -163,10 +172,7 @@ class DocumentController extends Controller
             'selectedRackInfo' => $selectedRackInfo,
             'documents' => $documents,
             'vendors' => $vendors,
-            'types' => $types,
-            'documentTypes' => $types,
             'search' => $search,
-            'typeFilter' => $typeFilter,
             'vendorFilter' => $vendorFilter,
         ]);
     }
@@ -178,7 +184,6 @@ class DocumentController extends Controller
     {
         $dateRange = trim((string) $request->input('date_range', 'all'));
         $vendorFilter = trim((string) $request->input('vendor', ''));
-        $typeFilter = trim((string) $request->input('document_type', ''));
         $rackFilter = trim((string) $request->input('rack', ''));
 
         $query = Document::query();
@@ -204,27 +209,10 @@ class DocumentController extends Controller
             $query->where('rack', $rackFilter);
         }
 
-        if ($typeFilter !== '') {
-            $query->where(function (Builder $q) use ($typeFilter) {
-                $q->where('type', $typeFilter)
-                    ->orWhere('content', $typeFilter);
-
-                $lower = strtolower($typeFilter);
-                if ($lower === 'drawing') {
-                    $q->orWhere('title', 'like', '%DRAWING%');
-                } elseif ($lower === 'electrical doc') {
-                    $q->orWhere('title', 'like', '%ELECTRICAL%');
-                } elseif ($lower === 'parts list') {
-                    $q->orWhere('title', 'like', '%PART%')->orWhere('title', 'like', '%LIST%');
-                }
-            });
-        }
-
         return [
             'query' => $query,
             'dateRange' => $dateRange,
             'vendorFilter' => $vendorFilter,
-            'typeFilter' => $typeFilter,
             'rackFilter' => $rackFilter,
         ];
     }
@@ -274,9 +262,6 @@ class DocumentController extends Controller
         if ($filters['vendorFilter'] !== '') {
             $parts[] = 'Vendor: ' . $filters['vendorFilter'];
         }
-        if ($filters['typeFilter'] !== '') {
-            $parts[] = 'Type: ' . $filters['typeFilter'];
-        }
         if ($filters['rackFilter'] !== '') {
             $parts[] = 'Rack: ' . $filters['rackFilter'];
         }
@@ -289,6 +274,8 @@ class DocumentController extends Controller
      */
     public function reports(Request $request)
     {
+        $this->ensureAdminRole();
+
         $filterData = $this->buildReportQuery($request);
         /** @var Builder $baseQuery */
         $baseQuery = $filterData['query'];
@@ -310,27 +297,6 @@ class DocumentController extends Controller
             ->whereNotNull('file_path')
             ->where('file_path', '!=', '')
             ->count();
-
-        // Group filtered documents by display type
-        $allFiltered = (clone $baseQuery)->get(['id', 'type', 'content', 'title', 'vendor', 'rack', 'notes']);
-        $typeCounts = [];
-        foreach ($allFiltered as $doc) {
-            $label = trim((string) ($doc->type ?: $doc->display_content));
-            if ($label === '' || $label === '-') {
-                $label = 'Other';
-            }
-            $typeCounts[$label] = ($typeCounts[$label] ?? 0) + 1;
-        }
-        arsort($typeCounts);
-
-        $byType = [];
-        foreach ($typeCounts as $label => $count) {
-            $byType[] = [
-                'label' => $label,
-                'count' => $count,
-                'percent' => $totalDocuments > 0 ? round(($count / $totalDocuments) * 100, 1) : 0,
-            ];
-        }
 
         // Top vendors
         $vendorRows = (clone $baseQuery)
@@ -379,13 +345,11 @@ class DocumentController extends Controller
             });
 
         $vendors = $this->getDistinctVendors();
-        $documentTypes = self::getDistinctDocumentTypes();
         $activeFilterSummary = $this->buildFilterSummary($filterData);
 
         return view('documents.reports', [
             'dateRange' => $filterData['dateRange'],
             'vendorFilter' => $filterData['vendorFilter'],
-            'typeFilter' => $filterData['typeFilter'],
             'rackFilter' => $filterData['rackFilter'],
             'activeFilterSummary' => $activeFilterSummary,
             'totalDocuments' => $totalDocuments,
@@ -394,14 +358,12 @@ class DocumentController extends Controller
             'availablePercent' => $availablePercent,
             'totalRacks' => $totalRacks,
             'documentsWithFile' => $documentsWithFile,
-            'byType' => $byType,
             'byVendor' => $byVendor,
             'totalVendorsCount' => $totalVendorsCount,
             'availabilityStats' => $availabilityStats,
             'byRack' => $byRack,
             'recentDocuments' => $recentDocuments,
             'vendors' => $vendors,
-            'documentTypes' => $documentTypes,
             'racks' => $rackCodes,
         ]);
     }
@@ -411,6 +373,8 @@ class DocumentController extends Controller
      */
     public function exportReportsPdf(Request $request)
     {
+        $this->ensureAdminRole();
+
         $filterData = $this->buildReportQuery($request);
         /** @var Builder $baseQuery */
         $baseQuery = $filterData['query'];
@@ -441,6 +405,8 @@ class DocumentController extends Controller
      */
     public function exportReportsExcel(Request $request)
     {
+        $this->ensureAdminRole();
+
         $filterData = $this->buildReportQuery($request);
         $documents = (clone $filterData['query'])
             ->orderByRaw('LENGTH(document_no) ASC, document_no ASC, id ASC')
@@ -456,24 +422,21 @@ class DocumentController extends Controller
                 'Document Number',
                 'Document Title',
                 'Vendor',
-                'Document Type',
                 'Rack Location',
                 'Date Added',
                 'Status',
             ]);
 
             foreach ($documents as $doc) {
-                $docType = trim((string) ($doc->type ?: $doc->display_content));
                 $status = $this->isDocumentUnavailable($doc) ? 'Unavailable' : 'Available';
                 $dateAdded = $doc->created_at ? $doc->created_at->format('Y-m-d') : ($doc->date ?? '-');
 
                 fputcsv($handle, [
-                    $doc->document_no,
-                    $doc->title ?: '-',
-                    $doc->vendor ?: '-',
-                    $docType !== '' ? $docType : '-',
-                    $doc->rack ?: '-',
-                    $dateAdded,
+                    $this->sanitizeCsvCell((string) $doc->document_no),
+                    $this->sanitizeCsvCell((string) ($doc->title ?: '-')),
+                    $this->sanitizeCsvCell((string) ($doc->vendor ?: '-')),
+                    $this->sanitizeCsvCell((string) ($doc->rack ?: '-')),
+                    $this->sanitizeCsvCell((string) $dateAdded),
                     $status,
                 ]);
             }
@@ -489,10 +452,13 @@ class DocumentController extends Controller
      */
     public function create()
     {
+        $this->ensureAdminRole();
+
         $vendors = $this->getDistinctVendors();
         $documentTypes = self::getDistinctDocumentTypes();
+        $racks = SettingController::getActiveRackCodes();
 
-        return view('documents.create', compact('vendors', 'documentTypes'));
+        return view('documents.create', compact('vendors', 'documentTypes', 'racks'));
     }
 
     /**
@@ -500,10 +466,25 @@ class DocumentController extends Controller
      */
     public function edit(Document $document)
     {
+        $this->ensureAdminRole();
+
         $vendors = $this->getDistinctVendors();
         $documentTypes = self::getDistinctDocumentTypes();
+        $rackOptions = [];
+        foreach (SettingController::getConfiguredRacks() as $rack) {
+            $code = (string) ($rack['code'] ?? '');
+            $status = (string) ($rack['status'] ?? 'Active');
+            $isActive = strtolower($status) === 'active';
+            if ($code !== '' && ($isActive || strcasecmp($code, (string) $document->rack) === 0)) {
+                $rackOptions[] = [
+                    'code' => $code,
+                    'status' => $status,
+                    'is_active' => $isActive,
+                ];
+            }
+        }
 
-        return view('documents.edit', compact('document', 'vendors', 'documentTypes'));
+        return view('documents.edit', compact('document', 'vendors', 'documentTypes', 'rackOptions'));
     }
 
     /**
@@ -511,34 +492,36 @@ class DocumentController extends Controller
      */
     public function store(Request $request, LibrarySheetSyncService $syncService): RedirectResponse
     {
+        $this->ensureAdminRole();
         $this->ensureNoPhpUploadLimitError($request);
 
         $validated = $request->validate([
             'document_no'       => 'required|string|max:255',
             'title'             => 'required|string|max:255',
             'vendor'            => 'required|string|max:255',
-            'document_type'     => 'required_without:type|nullable|string|max:100',
-            'type'              => 'required_without:document_type|nullable|string|max:100',
+            'document_type'     => 'nullable|string|max:100',
+            'type'              => 'nullable|string|max:100',
             'date'              => 'required|date',
-            'rack'              => 'required|string|max:100',
+            'rack'              => ['required', 'string', 'max:100', Rule::in(SettingController::getActiveRackCodes())],
             'physical_location' => 'nullable|string|max:255',
             'revision'          => 'nullable|string|max:255',
             'content'           => 'nullable|string|max:255',
             'notes'             => 'nullable|string|max:500',
-            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|max:51200', // 50 MB
+            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|mimes:pdf,docx,xlsx|max:51200', // 50 MB
         ]);
 
         $docType = trim((string) ($validated['document_type'] ?? $validated['type'] ?? ''));
+        $contentValue = trim((string) ($validated['content'] ?? ''));
 
         $filePath = $this->storeUploadedDocumentFile($request);
 
         $document = Document::create([
             'document_no'       => $validated['document_no'],
             'title'             => $validated['title'],
-            'type'              => $docType,
+            'type'              => $docType !== '' ? $docType : null,
             'date'              => $validated['date'],
             'vendor'            => $validated['vendor'],
-            'content'           => ($validated['content'] ?? null) ?: $docType,
+            'content'           => $contentValue !== '' ? $contentValue : null,
             'rack'              => $validated['rack'],
             'physical_location' => ($validated['physical_location'] ?? null) ?: null,
             'revision'          => ($validated['revision'] ?? null) ?: null,
@@ -562,7 +545,13 @@ class DocumentController extends Controller
      */
     public function update(Request $request, Document $document, LibrarySheetSyncService $syncService): RedirectResponse
     {
+        $this->ensureAdminRole();
         $this->ensureNoPhpUploadLimitError($request);
+
+        $allowedRacksForUpdate = array_values(array_unique(array_merge(
+            SettingController::getActiveRackCodes(),
+            array_filter([(string) $document->rack])
+        )));
 
         $validated = $request->validate([
             'document_no'       => 'required|string|max:255',
@@ -573,11 +562,11 @@ class DocumentController extends Controller
             'revision'          => 'nullable|string|max:255',
             'document_date'     => 'nullable|date',
             'date'              => 'nullable|date',
-            'rack'              => 'required|string|max:100',
+            'rack'              => ['required', 'string', 'max:100', Rule::in($allowedRacksForUpdate)],
             'physical_location' => 'nullable|string|max:255',
             'content'           => 'nullable|string|max:255',
             'notes'             => 'nullable|string|max:500',
-            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|max:51200',
+            'file'              => 'nullable|file|extensions:pdf,docx,xlsx|mimes:pdf,docx,xlsx|max:51200',
         ]);
 
         $originalDocumentNo = $document->document_no;
@@ -618,6 +607,7 @@ class DocumentController extends Controller
      */
     public function destroy(Document $document, LibrarySheetSyncService $syncService): RedirectResponse
     {
+        $this->ensureAdminRole();
         $sheetsWarning = null;
 
         try {
@@ -641,16 +631,13 @@ class DocumentController extends Controller
      */
     public function viewFile(Document $document)
     {
-        if (! $document->file_path || ! Storage::disk('public')->exists($document->file_path)) {
-            abort(404, 'Document file not found.');
-        }
-
-        $fullPath = Storage::disk('public')->path($document->file_path);
+        $fullPath = $this->resolveSafePublicFilePath($document->file_path);
         $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
-        $fileName = basename($fullPath);
+        $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '-', basename($fullPath));
 
         $headers = [
             'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+            'X-Content-Type-Options' => 'nosniff',
         ];
 
         if ($extension === 'pdf') {
@@ -665,17 +652,63 @@ class DocumentController extends Controller
      */
     public function downloadFile(Document $document)
     {
-        if (! $document->file_path || ! Storage::disk('public')->exists($document->file_path)) {
-            abort(404, 'Document file not found.');
-        }
+        $fullPath = $this->resolveSafePublicFilePath($document->file_path);
 
-        $extension = pathinfo($document->file_path, PATHINFO_EXTENSION);
+        $extension = pathinfo($fullPath, PATHINFO_EXTENSION);
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $document->document_no);
         $downloadName = trim($safeBase, '-') !== ''
             ? trim($safeBase, '-') . ($extension ? '.' . $extension : '')
-            : basename($document->file_path);
+            : basename($fullPath);
 
-        return Storage::disk('public')->download($document->file_path, $downloadName);
+        return Storage::disk('public')->download($document->file_path, $downloadName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * Validate that a stored relative path stays strictly inside the public storage disk.
+     */
+    private function resolveSafePublicFilePath(?string $relativePath): string
+    {
+        $clean = trim((string) $relativePath);
+        if ($clean === '' || str_contains($clean, '..') || str_contains($clean, "\0")) {
+            abort(404, 'Document file not found.');
+        }
+
+        if (!Storage::disk('public')->exists($clean)) {
+            abort(404, 'Document file not found.');
+        }
+
+        $diskRoot = realpath(Storage::disk('public')->path(''));
+        $resolved = realpath(Storage::disk('public')->path($clean));
+
+        if ($diskRoot === false || $resolved === false || !str_starts_with($resolved, $diskRoot . DIRECTORY_SEPARATOR)) {
+            abort(404, 'Document file not found.');
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Neutralize spreadsheet formula triggers in exported CSV cells.
+     */
+    private function sanitizeCsvCell(string $value): string
+    {
+        if ($value !== '-' && preg_match('/^[=+\@\t\r]/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
+    }
+
+    /**
+     * Ensure only admin users can create, modify, or delete documents and attachments.
+     */
+    private function ensureAdminRole(): void
+    {
+        if (strtolower((string) (auth()->user()?->role ?? '')) !== 'admin') {
+            abort(403, 'Unauthorized');
+        }
     }
 
     /**
@@ -716,6 +749,22 @@ class DocumentController extends Controller
             ]);
         }
 
+        // Defense-in-depth: block executable / script headers disguised with allowed extensions
+        $realPath = $uploadedFile->getRealPath();
+        if ($realPath && is_readable($realPath)) {
+            $head = (string) file_get_contents($realPath, false, null, 0, 512);
+            if (
+                str_starts_with($head, "MZ")
+                || str_starts_with($head, "\x7FELF")
+                || stripos($head, '<script') !== false
+                || stripos($head, '<!doctype html') !== false
+            ) {
+                throw ValidationException::withMessages([
+                    'file' => 'Uploaded file content does not match an allowed document format.',
+                ]);
+            }
+        }
+
         Storage::disk('public')->makeDirectory('documents');
 
         if ($existingPath && Storage::disk('public')->exists($existingPath)) {
@@ -737,8 +786,11 @@ class DocumentController extends Controller
      */
     public function uploadPdf(Request $request, Document $document): RedirectResponse
     {
+        $this->ensureAdminRole();
+        $this->ensureNoPhpUploadLimitError($request);
+
         $request->validate([
-            'file' => ['required', 'file', 'mimes:pdf', 'max:20480'],
+            'file' => ['required', 'file', 'extensions:pdf', 'mimes:pdf', 'max:20480'],
         ]);
 
         $document->file_path = $this->storeUploadedDocumentFile($request, $document->file_path);
@@ -754,6 +806,8 @@ class DocumentController extends Controller
      */
     public function deletePdf(Document $document): RedirectResponse
     {
+        $this->ensureAdminRole();
+
         if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
             Storage::disk('public')->delete($document->file_path);
         }

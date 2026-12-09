@@ -6,48 +6,36 @@
 @php
     $activeTab = session('active_tab', request('tab', 'profile'));
     $oldTab = old('_settings_tab');
-    if ($oldTab && in_array($oldTab, ['profile', 'documents', 'racks', 'users'], true)) {
+    if ($oldTab && in_array($oldTab, ['profile', 'racks', 'users'], true)) {
         $activeTab = $oldTab;
-    } elseif ($errors->hasAny(['default_document_type', 'max_upload_size', 'default_status', 'allowed_formats', 'allowed_formats.*'])) {
-        $activeTab = 'documents';
     } elseif ($errors->hasAny(['rack_number', 'rack_name', 'rack_description', 'rack_status'])) {
         $activeTab = 'racks';
-    } elseif ($errors->hasAny(['role', 'status'])) {
+    } elseif ($errors->hasAny(['role'])) {
         $activeTab = 'users';
-    } elseif ($errors->hasAny(['name', 'email', 'avatar', 'current_password', 'password', 'password_confirmation'])) {
+    } elseif ($errors->hasAny(['name', 'username', 'avatar', 'current_password', 'password', 'password_confirmation'])) {
         $activeTab = 'profile';
     }
-    if (!in_array($activeTab, ['profile', 'documents', 'racks', 'users'], true)) {
+    if (!in_array($activeTab, ['profile', 'racks', 'users'], true)) {
         $activeTab = 'profile';
     }
 
-    $isUsersError = $oldTab === 'users' || $errors->hasAny(['role', 'status']);
+    $isUsersError = $oldTab === 'users' || $errors->hasAny(['role']);
     $userFormMode = old('_user_form_mode', 'add');
     $editingUserId = old('_editing_user_id');
     $isCurrentUserAdmin = strtolower((string) ($user->role ?? 'viewer')) === 'admin';
-    $hasProfileErrors = !$isUsersError && $errors->hasAny(['name', 'email', 'avatar']);
+    $hasProfileErrors = !$isUsersError && $errors->hasAny(['name', 'username', 'avatar']);
     $hasPasswordErrors = !$isUsersError && $errors->hasAny(['current_password', 'password', 'password_confirmation']);
     $hasRackErrors = $errors->hasAny(['rack_number', 'rack_name', 'rack_description', 'rack_status']);
+    $rackFormMode = old('_rack_form_mode', 'add');
+    $editingRackId = old('_editing_rack_id');
+    $hasAddRackErrors = $hasRackErrors && $rackFormMode !== 'edit';
+    $hasEditRackErrors = $hasRackErrors && $rackFormMode === 'edit';
     $hasUserErrors = $isUsersError && $errors->any();
     $hasAddUserErrors = $hasUserErrors && $userFormMode !== 'edit';
     $hasEditUserErrors = $hasUserErrors && $userFormMode === 'edit';
     $initials = strtoupper(substr(trim((string) $user->name), 0, 2) ?: 'AD');
     $avatarUrl = $user->avatar_url;
     $roleLabel = ucfirst($user->role ?? 'Admin') . ' / Document Controller';
-
-    $docSettings = $documentSettings ?? [
-        'default_document_type' => 'Drawing',
-        'max_upload_size' => 50,
-        'default_status' => 'available',
-        'allowed_formats' => ['PDF', 'DOCX', 'XLSX'],
-    ];
-    $selectedDocType = old('default_document_type', $docSettings['default_document_type']);
-    $selectedMaxUploadSize = (int) old('max_upload_size', $docSettings['max_upload_size']);
-    $selectedDefaultStatus = old('default_status', $docSettings['default_status']);
-    $selectedAllowedFormats = old('allowed_formats', $docSettings['allowed_formats']);
-    if (!is_array($selectedAllowedFormats)) {
-        $selectedAllowedFormats = $docSettings['allowed_formats'];
-    }
 @endphp
 
 <div class="flex-1 min-w-0">
@@ -199,12 +187,6 @@
                                 'title' => 'Profile Settings',
                                 'subtitle' => 'Personal information',
                                 'icon' => 'fas fa-user',
-                            ],
-                            [
-                                'id' => 'documents',
-                                'title' => 'Document Settings',
-                                'subtitle' => 'Upload preferences',
-                                'icon' => 'fas fa-file-alt',
                             ],
                             [
                                 'id' => 'racks',
@@ -374,23 +356,24 @@
                                     </div>
 
                                     <div>
-                                        <label for="profile_email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address</label>
+                                        <label for="profile_username" class="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
                                         <div class="relative">
                                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                                <i class="far fa-envelope text-xs"></i>
+                                                <i class="fas fa-at text-xs"></i>
                                             </span>
+                                            @php $profileUsername = $user->username ?: $user->name; @endphp
                                             <input
-                                                id="profile_email"
+                                                id="profile_username"
                                                 type="text"
-                                                name="email"
-                                                value="{{ $hasProfileErrors ? old('email', $user->email) : $user->email }}"
-                                                data-original="{{ $user->email }}"
+                                                name="username"
+                                                value="{{ $hasProfileErrors ? old('username', $profileUsername) : $profileUsername }}"
+                                                data-original="{{ $profileUsername }}"
                                                 {{ $hasProfileErrors ? '' : 'readonly' }}
                                                 required
                                                 class="profile-editable-input w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 {{ $hasProfileErrors ? 'bg-white' : 'bg-slate-50/70' }} focus:bg-white focus:border-blue-500 focus:ring-blue-500 transition"
                                             >
                                         </div>
-                                        @error('email')
+                                        @error('username')
                                             <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
                                         @enderror
                                     </div>
@@ -550,155 +533,7 @@
                     </div>
                 </div>
 
-                <!-- TAB 2: Document Settings -->
-                <div data-tab-panel="documents" class="{{ $activeTab === 'documents' ? '' : 'hidden' }}">
-                    <!-- Tab Header -->
-                    <div class="flex items-center gap-3 pb-5 border-b border-slate-100">
-                        <div class="bg-blue-50 text-blue-600 w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-                            <i class="far fa-file-alt text-base"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-lg font-bold text-slate-900">Document Settings</h3>
-                            <p class="text-xs text-slate-400">Configure defaults and file upload restrictions.</p>
-                        </div>
-                    </div>
-
-                    <form id="documentSettingsForm" method="POST" action="{{ route('settings.documents') }}">
-                        @csrf
-                        @method('PUT')
-
-                        <!-- 3 Dropdown Configuration Fields (2-Column Grid) -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                            <!-- 1. Default Document Type (top-left) -->
-                            <div>
-                                <label for="default_document_type" class="block text-xs font-semibold text-slate-700 mb-1.5">Default Document Type</label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                        <i class="far fa-file-alt text-xs"></i>
-                                    </span>
-                                    <select
-                                        id="default_document_type"
-                                        name="default_document_type"
-                                        data-original="{{ $docSettings['default_document_type'] }}"
-                                        class="doc-setting-input w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-blue-500 transition"
-                                    >
-                                        @foreach (['Drawing', 'Electrical Doc', 'Parts List', 'Manual'] as $docTypeOption)
-                                            <option value="{{ $docTypeOption }}" {{ $selectedDocType === $docTypeOption ? 'selected' : '' }}>
-                                                {{ $docTypeOption }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <p class="text-[11px] text-slate-400 mt-1.5">Pre-selected when adding a new document.</p>
-                                @error('default_document_type')
-                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-
-                            <!-- 2. Maximum Upload Size (top-right) -->
-                            <div>
-                                <label for="max_upload_size" class="block text-xs font-semibold text-slate-700 mb-1.5">Maximum Upload Size</label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                        <i class="fas fa-hdd text-xs"></i>
-                                    </span>
-                                    <select
-                                        id="max_upload_size"
-                                        name="max_upload_size"
-                                        data-original="{{ $docSettings['max_upload_size'] }}"
-                                        class="doc-setting-input w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-blue-500 transition"
-                                    >
-                                        @foreach ([10, 25, 50] as $sizeOption)
-                                            <option value="{{ $sizeOption }}" {{ $selectedMaxUploadSize === $sizeOption ? 'selected' : '' }}>
-                                                {{ $sizeOption }} MB
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <p class="text-[11px] text-slate-400 mt-1.5">Maximum size for a single uploaded file.</p>
-                                @error('max_upload_size')
-                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-
-                            <!-- 3. Default Document Status (bottom-left) -->
-                            <div>
-                                <label for="default_status" class="block text-xs font-semibold text-slate-700 mb-1.5">Default Document Status</label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                                        <i class="far fa-check-circle text-xs"></i>
-                                    </span>
-                                    <select
-                                        id="default_status"
-                                        name="default_status"
-                                        data-original="{{ $docSettings['default_status'] }}"
-                                        class="doc-setting-input w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:border-blue-500 focus:ring-blue-500 transition"
-                                    >
-                                        <option value="available" {{ $selectedDefaultStatus === 'available' ? 'selected' : '' }}>Available</option>
-                                        <option value="unavailable" {{ $selectedDefaultStatus === 'unavailable' ? 'selected' : '' }}>Unavailable</option>
-                                    </select>
-                                </div>
-                                <p class="text-[11px] text-slate-400 mt-1.5">Initial status assigned to new records.</p>
-                                @error('default_status')
-                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <!-- Allowed File Formats Container (3 Cards: PDF, DOCX, XLSX) -->
-                        <div class="mt-6 bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5">
-                            <h4 class="text-xs font-bold text-slate-800">Allowed File Formats</h4>
-                            <p class="text-[11px] text-slate-400 mb-4">Select the file formats users may upload.</p>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                @foreach (['PDF', 'DOCX', 'XLSX'] as $format)
-                                    @php $isFormatChecked = in_array($format, $selectedAllowedFormats, true); @endphp
-                                    <label
-                                        data-format-card="{{ $format }}"
-                                        class="{{ $isFormatChecked ? 'bg-white border-2 border-blue-200 hover:border-blue-500' : 'bg-slate-50/60 border-2 border-slate-200 hover:border-blue-300 opacity-75' }} rounded-xl py-4 px-4 flex items-center justify-center gap-2.5 cursor-pointer transition shadow-sm select-none"
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            name="allowed_formats[]"
-                                            value="{{ $format }}"
-                                            data-original-checked="{{ in_array($format, $docSettings['allowed_formats'], true) ? 'true' : 'false' }}"
-                                            {{ $isFormatChecked ? 'checked' : '' }}
-                                            class="sr-only format-checkbox"
-                                        >
-                                        <i class="far fa-file-alt text-sm {{ $isFormatChecked ? 'text-blue-600' : 'text-slate-400' }}" data-format-icon></i>
-                                        <span class="text-xs font-bold {{ $isFormatChecked ? 'text-slate-800' : 'text-slate-500' }}" data-format-label>{{ $format }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                            @error('allowed_formats')
-                                <p class="text-red-600 text-xs mt-2">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        <!-- Card Footer Actions -->
-                        <div class="border-t border-slate-100 pt-4 mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <p class="text-xs text-slate-400">Changes are applied to the Workshop Technical Library workspace</p>
-                            <div class="flex items-center gap-2.5 self-end sm:self-auto">
-                                <button
-                                    type="button"
-                                    id="cancelDocumentSettingsBtn"
-                                    class="px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    class="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-                                >
-                                    <i class="fas fa-save"></i>
-                                    <span>Save Changes</span>
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-
-                <!-- TAB 3: Rack Management -->
+                <!-- TAB 2: Rack Management -->
                 <div data-tab-panel="racks" class="{{ $activeTab === 'racks' ? '' : 'hidden' }}">
                     <!-- Tab Header -->
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-5 border-b border-slate-100">
@@ -723,7 +558,7 @@
                     </div>
 
                     <!-- Inline Add New Rack Form -->
-                    <div id="addRackFormWrapper" class="{{ $hasRackErrors ? '' : 'hidden' }} mt-5 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-5">
+                    <div id="addRackFormWrapper" class="{{ $hasAddRackErrors ? '' : 'hidden' }} mt-5 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-5">
                         <div class="flex items-center justify-between mb-4">
                             <div>
                                 <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Add New Rack</h4>
@@ -736,6 +571,8 @@
 
                         <form id="addRackForm" method="POST" action="{{ route('settings.racks.store') }}" class="space-y-4">
                             @csrf
+                            <input type="hidden" name="_settings_tab" value="racks">
+                            <input type="hidden" name="_rack_form_mode" value="add">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label for="rack_number" class="block text-xs font-semibold text-slate-700 mb-1">Rack Number <span class="text-red-600">*</span></label>
@@ -743,14 +580,16 @@
                                         id="rack_number"
                                         type="text"
                                         name="rack_number"
-                                        value="{{ old('rack_number') }}"
+                                        value="{{ $hasAddRackErrors ? old('rack_number') : '' }}"
                                         placeholder="e.g. R-13"
                                         required
                                         class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                     >
-                                    @error('rack_number')
-                                        <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                    @enderror
+                                    @if ($hasAddRackErrors)
+                                        @error('rack_number')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
                                 </div>
 
                                 <div>
@@ -759,14 +598,16 @@
                                         id="rack_name"
                                         type="text"
                                         name="rack_name"
-                                        value="{{ old('rack_name') }}"
+                                        value="{{ $hasAddRackErrors ? old('rack_name') : '' }}"
                                         placeholder="e.g. HV Substation"
                                         required
                                         class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                     >
-                                    @error('rack_name')
-                                        <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                    @enderror
+                                    @if ($hasAddRackErrors)
+                                        @error('rack_name')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
                                 </div>
 
                                 <div>
@@ -775,13 +616,15 @@
                                         id="rack_description"
                                         type="text"
                                         name="rack_description"
-                                        value="{{ old('rack_description') }}"
+                                        value="{{ $hasAddRackErrors ? old('rack_description') : '' }}"
                                         placeholder="e.g. High-voltage transformer & relay schematics"
                                         class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                     >
-                                    @error('rack_description')
-                                        <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                    @enderror
+                                    @if ($hasAddRackErrors)
+                                        @error('rack_description')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
                                 </div>
 
                                 <div>
@@ -791,12 +634,14 @@
                                         name="rack_status"
                                         class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                     >
-                                        <option value="Active" {{ old('rack_status', 'Active') === 'Active' ? 'selected' : '' }}>Active</option>
-                                        <option value="Maintenance" {{ old('rack_status') === 'Maintenance' ? 'selected' : '' }}>Maintenance</option>
+                                        <option value="Active" {{ ($hasAddRackErrors ? old('rack_status', 'Active') : 'Active') === 'Active' ? 'selected' : '' }}>Active</option>
+                                        <option value="Maintenance" {{ $hasAddRackErrors && old('rack_status') === 'Maintenance' ? 'selected' : '' }}>Maintenance</option>
                                     </select>
-                                    @error('rack_status')
-                                        <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                    @enderror
+                                    @if ($hasAddRackErrors)
+                                        @error('rack_status')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
                                 </div>
                             </div>
 
@@ -814,6 +659,121 @@
                                 >
                                     <i class="fas fa-plus text-[11px]"></i>
                                     <span>Create Rack</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Inline Edit Rack Form -->
+                    <div id="editRackFormWrapper" class="{{ $hasEditRackErrors ? '' : 'hidden' }} mt-5 bg-blue-50/40 border border-blue-200/80 rounded-2xl p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Edit Rack</h4>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Update rack number, name, description, and operational status.</p>
+                            </div>
+                            <button type="button" id="closeEditRackBtn" class="text-slate-400 hover:text-slate-600 text-xs p-1" aria-label="Close Edit Rack Form">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        <form
+                            id="editRackForm"
+                            method="POST"
+                            action="{{ $editingRackId ? route('settings.racks.update', $editingRackId) : '#' }}"
+                            class="space-y-4"
+                        >
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="_settings_tab" value="racks">
+                            <input type="hidden" name="_rack_form_mode" value="edit">
+                            <input type="hidden" name="_editing_rack_id" id="edit_rack_id" value="{{ $editingRackId }}">
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="edit_rack_number" class="block text-xs font-semibold text-slate-700 mb-1">Rack Number <span class="text-red-600">*</span></label>
+                                    <input
+                                        id="edit_rack_number"
+                                        type="text"
+                                        name="rack_number"
+                                        value="{{ $hasEditRackErrors ? old('rack_number') : '' }}"
+                                        placeholder="e.g. R-01"
+                                        required
+                                        class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                    >
+                                    @if ($hasEditRackErrors)
+                                        @error('rack_number')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <label for="edit_rack_name" class="block text-xs font-semibold text-slate-700 mb-1">Rack Name <span class="text-red-600">*</span></label>
+                                    <input
+                                        id="edit_rack_name"
+                                        type="text"
+                                        name="rack_name"
+                                        value="{{ $hasEditRackErrors ? old('rack_name') : '' }}"
+                                        placeholder="e.g. Turbine Drawings"
+                                        required
+                                        class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                    >
+                                    @if ($hasEditRackErrors)
+                                        @error('rack_name')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <label for="edit_rack_description" class="block text-xs font-semibold text-slate-700 mb-1">Rack Description</label>
+                                    <input
+                                        id="edit_rack_description"
+                                        type="text"
+                                        name="rack_description"
+                                        value="{{ $hasEditRackErrors ? old('rack_description') : '' }}"
+                                        placeholder="e.g. Turbine & rotating equipment drawings"
+                                        class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                    >
+                                    @if ($hasEditRackErrors)
+                                        @error('rack_description')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <label for="edit_rack_status" class="block text-xs font-semibold text-slate-700 mb-1">Status <span class="text-red-600">*</span></label>
+                                    <select
+                                        id="edit_rack_status"
+                                        name="rack_status"
+                                        class="rack-form-input w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                    >
+                                        <option value="Active" {{ ($hasEditRackErrors ? old('rack_status', 'Active') : 'Active') === 'Active' ? 'selected' : '' }}>Active</option>
+                                        <option value="Maintenance" {{ $hasEditRackErrors && old('rack_status') === 'Maintenance' ? 'selected' : '' }}>Maintenance</option>
+                                    </select>
+                                    @if ($hasEditRackErrors)
+                                        @error('rack_status')
+                                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                        @enderror
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    id="cancelEditRackInlineBtn"
+                                    class="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl text-xs font-semibold text-slate-600 transition"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5"
+                                >
+                                    <i class="fas fa-save text-[11px]"></i>
+                                    <span>Update Rack</span>
                                 </button>
                             </div>
                         </form>
@@ -861,23 +821,39 @@
                                                 @endif
                                             </td>
                                             <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                                <form
-                                                    method="POST"
-                                                    action="{{ route('settings.racks.destroy', $rack['id']) }}"
-                                                    class="inline-block"
-                                                    onsubmit="return confirm('Delete this rack?')"
-                                                >
-                                                    @csrf
-                                                    @method('DELETE')
+                                                <div class="inline-flex items-center justify-end gap-1.5">
                                                     <button
-                                                        type="submit"
-                                                        title="Delete rack {{ $rack['code'] }}"
-                                                        aria-label="Delete rack {{ $rack['code'] }}"
-                                                        class="w-8 h-8 rounded-lg border border-rose-200/80 bg-rose-50/50 hover:bg-rose-100 text-rose-500 inline-flex items-center justify-center transition"
+                                                        type="button"
+                                                        class="edit-rack-btn w-8 h-8 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-100 text-blue-600 inline-flex items-center justify-center transition"
+                                                        title="Edit rack {{ $rack['code'] }}"
+                                                        aria-label="Edit rack {{ $rack['code'] }}"
+                                                        data-update-url="{{ route('settings.racks.update', $rack['id']) }}"
+                                                        data-rack-id="{{ $rack['id'] }}"
+                                                        data-rack-code="{{ $rack['code'] }}"
+                                                        data-rack-name="{{ $rack['name'] }}"
+                                                        data-rack-description="{{ $rack['description'] === '-' ? '' : $rack['description'] }}"
+                                                        data-rack-status="{{ $rack['status'] ?? 'Active' }}"
                                                     >
-                                                        <i class="far fa-trash-alt text-xs"></i>
+                                                        <i class="far fa-edit text-xs"></i>
                                                     </button>
-                                                </form>
+                                                    <form
+                                                        method="POST"
+                                                        action="{{ route('settings.racks.destroy', $rack['id']) }}"
+                                                        class="inline-block"
+                                                        onsubmit="return confirm('Delete this rack?')"
+                                                    >
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button
+                                                            type="submit"
+                                                            title="Delete rack {{ $rack['code'] }}"
+                                                            aria-label="Delete rack {{ $rack['code'] }}"
+                                                            class="w-8 h-8 rounded-lg border border-rose-200/80 bg-rose-50/50 hover:bg-rose-100 text-rose-500 inline-flex items-center justify-center transition"
+                                                        >
+                                                            <i class="far fa-trash-alt text-xs"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
                                             </td>
                                         </tr>
                                     @empty
@@ -929,7 +905,7 @@
                             </div>
                             <div>
                                 <h3 class="text-lg font-bold text-slate-900">User Management</h3>
-                                <p class="text-xs text-slate-400">Manage user access, roles, and account status.</p>
+                                <p class="text-xs text-slate-400">Manage user accounts, usernames, and roles.</p>
                             </div>
                         </div>
 
@@ -956,7 +932,7 @@
                             <div class="flex items-center justify-between mb-4">
                                 <div>
                                     <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Add New User</h4>
-                                    <p class="text-[11px] text-slate-400 mt-0.5">Create a new workspace account with role and access status.</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Create a new workspace account with username and role.</p>
                                 </div>
                                 <button type="button" id="closeAddUserBtn" class="text-slate-400 hover:text-slate-600 text-xs p-1" aria-label="Close Add User Form">
                                     <i class="fas fa-times"></i>
@@ -988,18 +964,35 @@
                                     </div>
 
                                     <div>
-                                        <label for="new_user_email" class="block text-xs font-semibold text-slate-700 mb-1">Email Address <span class="text-red-600">*</span></label>
+                                        <label for="new_user_username" class="block text-xs font-semibold text-slate-700 mb-1">Username <span class="text-red-600">*</span></label>
                                         <input
-                                            id="new_user_email"
-                                            type="email"
-                                            name="email"
-                                            value="{{ $hasAddUserErrors ? old('email') : '' }}"
-                                            placeholder="e.g. budi@indocement.co.id"
+                                            id="new_user_username"
+                                            type="text"
+                                            name="username"
+                                            value="{{ $hasAddUserErrors ? old('username') : '' }}"
+                                            placeholder="e.g. budi"
                                             required
                                             class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                         >
                                         @if ($hasAddUserErrors)
-                                            @error('email')
+                                            @error('username')
+                                                <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                            @enderror
+                                        @endif
+                                    </div>
+
+                                    <div>
+                                        <label for="new_user_role" class="block text-xs font-semibold text-slate-700 mb-1">Role <span class="text-red-600">*</span></label>
+                                        <select
+                                            id="new_user_role"
+                                            name="role"
+                                            class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                        >
+                                            <option value="Admin" {{ $hasAddUserErrors && in_array(old('role'), ['Admin', 'Administrator', 'admin'], true) ? 'selected' : '' }}>Admin</option>
+                                            <option value="Viewer" {{ !$hasAddUserErrors || in_array(old('role', 'Viewer'), ['Viewer', 'viewer'], true) ? 'selected' : '' }}>Viewer</option>
+                                        </select>
+                                        @if ($hasAddUserErrors)
+                                            @error('role')
                                                 <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
                                             @enderror
                                         @endif
@@ -1020,42 +1013,6 @@
                                                 <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
                                             @enderror
                                         @endif
-                                    </div>
-
-                                    <div class="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label for="new_user_role" class="block text-xs font-semibold text-slate-700 mb-1">Role <span class="text-red-600">*</span></label>
-                                            <select
-                                                id="new_user_role"
-                                                name="role"
-                                                class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
-                                            >
-                                                <option value="Admin" {{ $hasAddUserErrors && in_array(old('role'), ['Admin', 'Administrator', 'admin'], true) ? 'selected' : '' }}>Admin</option>
-                                                <option value="Viewer" {{ !$hasAddUserErrors || in_array(old('role', 'Viewer'), ['Viewer', 'viewer'], true) ? 'selected' : '' }}>Viewer</option>
-                                            </select>
-                                            @if ($hasAddUserErrors)
-                                                @error('role')
-                                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                                @enderror
-                                            @endif
-                                        </div>
-
-                                        <div>
-                                            <label for="new_user_status" class="block text-xs font-semibold text-slate-700 mb-1">Account Status <span class="text-red-600">*</span></label>
-                                            <select
-                                                id="new_user_status"
-                                                name="status"
-                                                class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
-                                            >
-                                                <option value="Active" {{ ($hasAddUserErrors ? old('status', 'Active') : 'Active') === 'Active' ? 'selected' : '' }}>Active</option>
-                                                <option value="Inactive" {{ $hasAddUserErrors && old('status') === 'Inactive' ? 'selected' : '' }}>Inactive</option>
-                                            </select>
-                                            @if ($hasAddUserErrors)
-                                                @error('status')
-                                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                                @enderror
-                                            @endif
-                                        </div>
                                     </div>
                                 </div>
 
@@ -1083,7 +1040,7 @@
                             <div class="flex items-center justify-between mb-4">
                                 <div>
                                     <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Edit User</h4>
-                                    <p class="text-[11px] text-slate-500 mt-0.5">Update account details, role, and access status.</p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Update account details, username, and role.</p>
                                 </div>
                                 <button type="button" id="closeEditUserBtn" class="text-slate-400 hover:text-slate-600 text-xs p-1" aria-label="Close Edit User Form">
                                     <i class="fas fa-times"></i>
@@ -1121,17 +1078,34 @@
                                     </div>
 
                                     <div>
-                                        <label for="edit_user_email" class="block text-xs font-semibold text-slate-700 mb-1">Email Address <span class="text-red-600">*</span></label>
+                                        <label for="edit_user_username" class="block text-xs font-semibold text-slate-700 mb-1">Username <span class="text-red-600">*</span></label>
                                         <input
-                                            id="edit_user_email"
-                                            type="email"
-                                            name="email"
-                                            value="{{ $hasEditUserErrors ? old('email') : '' }}"
+                                            id="edit_user_username"
+                                            type="text"
+                                            name="username"
+                                            value="{{ $hasEditUserErrors ? old('username') : '' }}"
                                             required
                                             class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
                                         >
                                         @if ($hasEditUserErrors)
-                                            @error('email')
+                                            @error('username')
+                                                <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                                            @enderror
+                                        @endif
+                                    </div>
+
+                                    <div>
+                                        <label for="edit_user_role" class="block text-xs font-semibold text-slate-700 mb-1">Role <span class="text-red-600">*</span></label>
+                                        <select
+                                            id="edit_user_role"
+                                            name="role"
+                                            class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
+                                        >
+                                            <option value="Admin" {{ $hasEditUserErrors && in_array(old('role'), ['Admin', 'Administrator', 'admin'], true) ? 'selected' : '' }}>Admin</option>
+                                            <option value="Viewer" {{ $hasEditUserErrors && in_array(old('role'), ['Viewer', 'viewer'], true) ? 'selected' : '' }}>Viewer</option>
+                                        </select>
+                                        @if ($hasEditUserErrors)
+                                            @error('role')
                                                 <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
                                             @enderror
                                         @endif
@@ -1151,42 +1125,6 @@
                                                 <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
                                             @enderror
                                         @endif
-                                    </div>
-
-                                    <div class="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label for="edit_user_role" class="block text-xs font-semibold text-slate-700 mb-1">Role <span class="text-red-600">*</span></label>
-                                            <select
-                                                id="edit_user_role"
-                                                name="role"
-                                                class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
-                                            >
-                                                <option value="Admin" {{ $hasEditUserErrors && in_array(old('role'), ['Admin', 'Administrator', 'admin'], true) ? 'selected' : '' }}>Admin</option>
-                                                <option value="Viewer" {{ $hasEditUserErrors && in_array(old('role'), ['Viewer', 'viewer'], true) ? 'selected' : '' }}>Viewer</option>
-                                            </select>
-                                            @if ($hasEditUserErrors)
-                                                @error('role')
-                                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                                @enderror
-                                            @endif
-                                        </div>
-
-                                        <div>
-                                            <label for="edit_user_status" class="block text-xs font-semibold text-slate-700 mb-1">Account Status <span class="text-red-600">*</span></label>
-                                            <select
-                                                id="edit_user_status"
-                                                name="status"
-                                                class="w-full rounded-xl border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:ring-blue-500"
-                                            >
-                                                <option value="Active" {{ ($hasEditUserErrors ? old('status', 'Active') : 'Active') === 'Active' ? 'selected' : '' }}>Active</option>
-                                                <option value="Inactive" {{ $hasEditUserErrors && old('status') === 'Inactive' ? 'selected' : '' }}>Inactive</option>
-                                            </select>
-                                            @if ($hasEditUserErrors)
-                                                @error('status')
-                                                    <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
-                                                @enderror
-                                            @endif
-                                        </div>
                                     </div>
                                 </div>
 
@@ -1210,17 +1148,16 @@
                         </div>
                     @endif
 
-                    <!-- Clean 5-Column Users Table -->
+                    <!-- Clean 4-Column Users Table -->
                     <div class="mt-6 rounded-2xl border border-slate-200/80 overflow-hidden">
                         <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
+                            <table class="table-fixed w-full text-left border-collapse">
                                 <thead class="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                     <tr>
-                                        <th class="py-3 px-4">USER NAME</th>
-                                        <th class="py-3 px-4">EMAIL</th>
-                                        <th class="py-3 px-4">ROLE</th>
-                                        <th class="py-3 px-4">ACCOUNT STATUS</th>
-                                        <th class="py-3 px-4 text-right">ACTIONS</th>
+                                        <th class="py-3 px-5 w-[34%] text-left">NAME</th>
+                                        <th class="py-3 px-5 w-[26%] text-left">USERNAME</th>
+                                        <th class="py-3 px-5 w-[20%] text-center">ROLE</th>
+                                        <th class="py-3 px-5 w-[20%] text-right">ACTIONS</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 text-xs text-slate-700 bg-white">
@@ -1229,14 +1166,12 @@
                                             $uInitials = strtoupper(substr(trim((string) $listedUser->name), 0, 2) ?: 'US');
                                             $rawRole = strtolower(trim((string) ($listedUser->role ?? 'viewer')));
                                             $displayRole = in_array($rawRole, ['admin', 'administrator'], true) ? 'Admin' : 'Viewer';
-                                            $accountStatus = $listedUser->status ?? ($userStatuses[(string) $listedUser->id] ?? 'Active');
-                                            $isActiveAccount = strtolower((string) $accountStatus) !== 'inactive';
-                                            $normalizedStatus = $isActiveAccount ? 'Active' : 'Inactive';
+                                            $displayUsername = $listedUser->username ?: $listedUser->name;
                                             $isSelf = (int) auth()->id() === (int) $listedUser->id;
                                         @endphp
                                         <tr class="hover:bg-slate-50/70 transition">
-                                            <td class="py-3.5 px-4 whitespace-nowrap">
-                                                <div class="flex items-center gap-3">
+                                            <td class="py-3.5 px-5 w-[34%] align-middle text-left">
+                                                <div class="flex items-center gap-3 min-w-0">
                                                     <span class="w-8 h-8 rounded-lg bg-[#1d4ed8] text-white text-xs font-bold flex items-center justify-center uppercase overflow-hidden shrink-0">
                                                         @if ($listedUser->avatar_url)
                                                             <img src="{{ $listedUser->avatar_url }}" alt="{{ $listedUser->name }}" class="w-full h-full object-cover">
@@ -1244,46 +1179,40 @@
                                                             {{ $uInitials }}
                                                         @endif
                                                     </span>
-                                                    <span class="text-xs font-bold text-slate-800">{{ $listedUser->name }}</span>
+                                                    <span class="text-xs font-bold text-slate-800 truncate">{{ $listedUser->name }}</span>
                                                 </div>
                                             </td>
-                                            <td class="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">
-                                                {{ $listedUser->email }}
+                                            <td class="py-3.5 px-5 w-[26%] align-middle text-left text-xs text-slate-600 font-medium truncate">
+                                                {{ $displayUsername }}
                                             </td>
-                                            <td class="py-3.5 px-4 whitespace-nowrap">
-                                                <span class="bg-purple-50 text-purple-700 border border-purple-200/70 text-[11px] font-semibold px-2.5 py-1 rounded-full inline-block">
-                                                    {{ $displayRole }}
-                                                </span>
+                                            <td class="py-3.5 px-5 w-[20%] align-middle text-center">
+                                                <div class="flex items-center justify-center">
+                                                    @if ($displayRole === 'Admin')
+                                                        <span class="bg-purple-50 text-purple-700 border border-purple-200/70 text-[11px] font-semibold px-2.5 py-1 rounded-full inline-flex items-center justify-center">
+                                                            Admin
+                                                        </span>
+                                                    @else
+                                                        <span class="bg-blue-50 text-blue-700 border border-blue-200/70 text-[11px] font-semibold px-2.5 py-1 rounded-full inline-flex items-center justify-center">
+                                                            Viewer
+                                                        </span>
+                                                    @endif
+                                                </div>
                                             </td>
-                                            <td class="py-3.5 px-4 whitespace-nowrap">
-                                                @if ($isActiveAccount)
-                                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                                        Active
-                                                    </span>
-                                                @else
-                                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200/80">
-                                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                                                        Inactive
-                                                    </span>
-                                                @endif
-                                            </td>
-                                            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                            <td class="py-3.5 px-5 w-[20%] align-middle text-right">
                                                 @if (!$isCurrentUserAdmin)
                                                     <span class="text-[11px] font-medium text-slate-400">Read-only</span>
                                                 @else
-                                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                                    <div class="flex items-center justify-end gap-2">
                                                         <button
                                                             type="button"
                                                             title="Edit user {{ $listedUser->name }}"
                                                             aria-label="Edit user {{ $listedUser->name }}"
                                                             data-user-id="{{ $listedUser->id }}"
                                                             data-user-name="{{ $listedUser->name }}"
-                                                            data-user-email="{{ $listedUser->email }}"
+                                                            data-user-username="{{ $displayUsername }}"
                                                             data-user-role="{{ $displayRole }}"
-                                                            data-user-status="{{ $normalizedStatus }}"
                                                             data-update-url="{{ route('settings.users.update', $listedUser) }}"
-                                                            class="edit-user-btn w-8 h-8 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-100 text-blue-600 inline-flex items-center justify-center transition"
+                                                            class="edit-user-btn w-8 h-8 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-100 text-blue-600 inline-flex items-center justify-center transition shrink-0"
                                                         >
                                                             <i class="far fa-edit text-xs"></i>
                                                         </button>
@@ -1292,7 +1221,7 @@
                                                             <form
                                                                 method="POST"
                                                                 action="{{ route('settings.users.destroy', $listedUser) }}"
-                                                                class="inline-block"
+                                                                class="m-0 inline-flex"
                                                                 onsubmit="return confirm('Delete this user?')"
                                                             >
                                                                 @csrf
@@ -1301,7 +1230,7 @@
                                                                     type="submit"
                                                                     title="Delete user {{ $listedUser->name }}"
                                                                     aria-label="Delete user {{ $listedUser->name }}"
-                                                                    class="w-8 h-8 rounded-lg border border-rose-200/80 bg-rose-50/50 hover:bg-rose-100 text-rose-500 inline-flex items-center justify-center transition"
+                                                                    class="w-8 h-8 rounded-lg border border-rose-200/80 bg-rose-50/50 hover:bg-rose-100 text-rose-500 inline-flex items-center justify-center transition shrink-0"
                                                                 >
                                                                     <i class="far fa-trash-alt text-xs"></i>
                                                                 </button>
@@ -1313,7 +1242,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="5" class="py-10 px-4 text-center text-xs text-slate-400">
+                                            <td colspan="4" class="py-10 px-4 text-center text-xs text-slate-400">
                                                 No users found.
                                             </td>
                                         </tr>
@@ -1556,60 +1485,24 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 6. Document Settings: Allowed File Formats toggle cards & Cancel reset
-    const formatCheckboxes = document.querySelectorAll('.format-checkbox');
-    const cancelDocSettingsBtn = document.getElementById('cancelDocumentSettingsBtn');
-    const docSettingInputs = document.querySelectorAll('.doc-setting-input');
-
-    function syncFormatCardVisual(checkbox) {
-        const card = checkbox.closest('[data-format-card]');
-        if (!card) return;
-        const icon = card.querySelector('[data-format-icon]');
-        const label = card.querySelector('[data-format-label]');
-        const checked = checkbox.checked;
-
-        card.className = (checked
-            ? 'bg-white border-2 border-blue-200 hover:border-blue-500'
-            : 'bg-slate-50/60 border-2 border-slate-200 hover:border-blue-300 opacity-75'
-        ) + ' rounded-xl py-4 px-4 flex items-center justify-center gap-2.5 cursor-pointer transition shadow-sm select-none';
-
-        if (icon) {
-            icon.className = 'far fa-file-alt text-sm ' + (checked ? 'text-blue-600' : 'text-slate-400');
-        }
-        if (label) {
-            label.className = 'text-xs font-bold ' + (checked ? 'text-slate-800' : 'text-slate-500');
-        }
-    }
-
-    formatCheckboxes.forEach(function (checkbox) {
-        syncFormatCardVisual(checkbox);
-        checkbox.addEventListener('change', function () {
-            syncFormatCardVisual(checkbox);
-        });
-    });
-
-    if (cancelDocSettingsBtn) {
-        cancelDocSettingsBtn.addEventListener('click', function () {
-            docSettingInputs.forEach(function (input) {
-                const orig = input.getAttribute('data-original');
-                if (orig !== null) {
-                    input.value = orig;
-                }
-            });
-            formatCheckboxes.forEach(function (checkbox) {
-                const origChecked = checkbox.getAttribute('data-original-checked') === 'true';
-                checkbox.checked = origChecked;
-                syncFormatCardVisual(checkbox);
-            });
-        });
-    }
-
-    // 7. Rack Management: Inline Add Rack toggle & footer buttons
+    // 6. Rack Management: Inline Add & Edit Rack toggles + footer buttons
     const toggleAddRackBtn = document.getElementById('toggleAddRackBtn');
     const closeAddRackBtn = document.getElementById('closeAddRackBtn');
     const cancelAddRackInlineBtn = document.getElementById('cancelAddRackInlineBtn');
     const addRackFormWrapper = document.getElementById('addRackFormWrapper');
     const addRackForm = document.getElementById('addRackForm');
+
+    const editRackFormWrapper = document.getElementById('editRackFormWrapper');
+    const editRackForm = document.getElementById('editRackForm');
+    const closeEditRackBtn = document.getElementById('closeEditRackBtn');
+    const cancelEditRackInlineBtn = document.getElementById('cancelEditRackInlineBtn');
+    const editRackIdInput = document.getElementById('edit_rack_id');
+    const editRackNumberInput = document.getElementById('edit_rack_number');
+    const editRackNameInput = document.getElementById('edit_rack_name');
+    const editRackDescriptionInput = document.getElementById('edit_rack_description');
+    const editRackStatusSelect = document.getElementById('edit_rack_status');
+    const editRackButtons = document.querySelectorAll('.edit-rack-btn');
+
     const saveRacksForm = document.getElementById('saveRacksForm');
     const cancelRackFooterBtn = document.getElementById('cancelRackFooterBtn');
     const saveRackFooterBtn = document.getElementById('saveRackFooterBtn');
@@ -1623,8 +1516,18 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function closeEditRackPanel() {
+        if (editRackFormWrapper) {
+            editRackFormWrapper.classList.add('hidden');
+        }
+        if (editRackForm) {
+            editRackForm.reset();
+        }
+    }
+
     if (toggleAddRackBtn && addRackFormWrapper) {
         toggleAddRackBtn.addEventListener('click', function () {
+            closeEditRackPanel();
             addRackFormWrapper.classList.toggle('hidden');
             if (!addRackFormWrapper.classList.contains('hidden')) {
                 const rackNumberInput = document.getElementById('rack_number');
@@ -1632,6 +1535,23 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    editRackButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            closeAddRackPanel();
+            if (!editRackFormWrapper || !editRackForm) return;
+
+            editRackForm.action = btn.getAttribute('data-update-url') || '#';
+            if (editRackIdInput) editRackIdInput.value = btn.getAttribute('data-rack-id') || '';
+            if (editRackNumberInput) editRackNumberInput.value = btn.getAttribute('data-rack-code') || '';
+            if (editRackNameInput) editRackNameInput.value = btn.getAttribute('data-rack-name') || '';
+            if (editRackDescriptionInput) editRackDescriptionInput.value = btn.getAttribute('data-rack-description') || '';
+            if (editRackStatusSelect) editRackStatusSelect.value = btn.getAttribute('data-rack-status') || 'Active';
+
+            editRackFormWrapper.classList.remove('hidden');
+            if (editRackNameInput) editRackNameInput.focus();
+        });
+    });
 
     if (closeAddRackBtn) {
         closeAddRackBtn.addEventListener('click', closeAddRackPanel);
@@ -1641,12 +1561,31 @@ document.addEventListener('DOMContentLoaded', function () {
         cancelAddRackInlineBtn.addEventListener('click', closeAddRackPanel);
     }
 
+    if (closeEditRackBtn) {
+        closeEditRackBtn.addEventListener('click', closeEditRackPanel);
+    }
+
+    if (cancelEditRackInlineBtn) {
+        cancelEditRackInlineBtn.addEventListener('click', closeEditRackPanel);
+    }
+
     if (cancelRackFooterBtn) {
-        cancelRackFooterBtn.addEventListener('click', closeAddRackPanel);
+        cancelRackFooterBtn.addEventListener('click', function () {
+            closeAddRackPanel();
+            closeEditRackPanel();
+        });
     }
 
     if (saveRackFooterBtn) {
         saveRackFooterBtn.addEventListener('click', function () {
+            if (editRackFormWrapper && !editRackFormWrapper.classList.contains('hidden') && editRackForm) {
+                if (editRackForm.requestSubmit) {
+                    editRackForm.requestSubmit();
+                } else {
+                    editRackForm.submit();
+                }
+                return;
+            }
             if (addRackFormWrapper && !addRackFormWrapper.classList.contains('hidden') && addRackForm) {
                 if (addRackForm.requestSubmit) {
                     addRackForm.requestSubmit();
@@ -1674,10 +1613,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const cancelEditUserInlineBtn = document.getElementById('cancelEditUserInlineBtn');
     const editUserIdInput = document.getElementById('edit_user_id');
     const editUserNameInput = document.getElementById('edit_user_name');
-    const editUserEmailInput = document.getElementById('edit_user_email');
+    const editUserUsernameInput = document.getElementById('edit_user_username');
     const editUserPasswordInput = document.getElementById('edit_user_password');
     const editUserRoleSelect = document.getElementById('edit_user_role');
-    const editUserStatusSelect = document.getElementById('edit_user_status');
     const editUserButtons = document.querySelectorAll('.edit-user-btn');
 
     const saveUsersForm = document.getElementById('saveUsersForm');
@@ -1721,10 +1659,9 @@ document.addEventListener('DOMContentLoaded', function () {
             editUserForm.action = btn.getAttribute('data-update-url') || '#';
             if (editUserIdInput) editUserIdInput.value = btn.getAttribute('data-user-id') || '';
             if (editUserNameInput) editUserNameInput.value = btn.getAttribute('data-user-name') || '';
-            if (editUserEmailInput) editUserEmailInput.value = btn.getAttribute('data-user-email') || '';
+            if (editUserUsernameInput) editUserUsernameInput.value = btn.getAttribute('data-user-username') || '';
             if (editUserPasswordInput) editUserPasswordInput.value = '';
             if (editUserRoleSelect) editUserRoleSelect.value = btn.getAttribute('data-user-role') || 'Viewer';
-            if (editUserStatusSelect) editUserStatusSelect.value = btn.getAttribute('data-user-status') || 'Active';
 
             editUserFormWrapper.classList.remove('hidden');
             if (editUserNameInput) editUserNameInput.focus();

@@ -23,15 +23,14 @@ class SettingsTest extends TestCase
         $this->put(route('settings.profile'), [])->assertRedirect(route('login'));
         $this->delete(route('settings.profile.avatar.destroy'))->assertRedirect(route('login'));
         $this->put(route('settings.password'), [])->assertRedirect(route('login'));
-        $this->put(route('settings.documents'), [])->assertRedirect(route('login'));
         $this->post(route('settings.racks.store'), [])->assertRedirect(route('login'));
         $this->put(route('settings.racks.save'), [])->assertRedirect(route('login'));
+        $this->put(route('settings.racks.update', '1'), [])->assertRedirect(route('login'));
         $this->delete(route('settings.racks.destroy', '1'))->assertRedirect(route('login'));
         $this->post(route('settings.users.store'), [])->assertRedirect(route('login'));
         $this->put(route('settings.users.save'), [])->assertRedirect(route('login'));
         $this->put(route('settings.users.update', 1), [])->assertRedirect(route('login'));
         $this->delete(route('settings.users.destroy', 1))->assertRedirect(route('login'));
-        $this->put(route('settings.preferences'), [])->assertRedirect(route('login'));
         $this->post(route('settings.sync'))->assertRedirect(route('login'));
         $this->post(route('settings.cache-clear'))->assertRedirect(route('login'));
     }
@@ -61,63 +60,48 @@ class SettingsTest extends TestCase
         $response->assertSee('CONFIGURATION CENTER');
         $response->assertSee('Administrator access');
         $response->assertSee('Profile Settings');
-        $response->assertSee('Document Settings');
+        $response->assertDontSee('Document Settings');
+        $response->assertDontSee('Upload preferences');
+        $response->assertDontSee('Default Document Type');
+        $response->assertDontSee('Maximum Upload Size');
+        $response->assertDontSee('Default Document Status');
+        $response->assertDontSee('Allowed File Formats');
         $response->assertSee('Rack Management');
         $response->assertSee('User Management');
-        $response->assertSee('System Preferences');
         $response->assertSee('RACK NUMBER');
-        $response->assertSee('RACK NAME');
-        $response->assertSee('RACK DESCRIPTION');
-        $response->assertSee('USER NAME');
-        $response->assertSee('ACCOUNT STATUS');
+        $response->assertSee('NAME');
+        $response->assertSee('USERNAME');
+        $response->assertSee('ROLE');
+        $response->assertSee('ACTIONS');
+        $response->assertDontSee('ACCOUNT STATUS');
+        $response->assertDontSee('Email Address');
         $response->assertSee('Admin');
         $response->assertDontSee('value="Document Controller"', false);
-        $response->assertSee('Turbine Drawings');
         $response->assertSee('R-01');
         $response->assertSee('R-12');
-        $response->assertSee('Date Format');
-        $response->assertSee('Notification Preferences');
-        $response->assertSee('Email Notifications');
-        $response->assertSee('Document Activity Alerts');
-        $response->assertSee('Rack Status Alerts');
         $response->assertSee('Workshop Admin');
-        $response->assertSee('Allowed File Formats');
-        $response->assertDontSee('DWG');
         $response->assertSee('is-active');
     }
 
-    public function test_user_can_save_document_settings_and_dwg_is_rejected(): void
+    public function test_document_settings_section_is_removed_and_default_tab_is_profile(): void
     {
         Storage::fake('local');
-        $user = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->actingAs($user)->put(route('settings.documents'), [
-            'default_document_type' => 'Electrical Doc',
-            'max_upload_size' => 25,
-            'default_status' => 'unavailable',
-            'allowed_formats' => ['PDF', 'XLSX'],
-        ]);
+        $response = $this->actingAs($admin)->get(route('settings.index'));
 
-        $response->assertRedirect(route('settings.index'));
-        $response->assertSessionHas('success');
-        $response->assertSessionHas('active_tab', 'documents');
+        $response->assertOk();
+        $response->assertSee('data-tab-btn="profile"', false);
+        $response->assertSee('data-tab-btn="racks"', false);
+        $response->assertSee('data-tab-btn="users"', false);
+        $response->assertDontSee('data-tab-btn="documents"', false);
+        $response->assertDontSee('data-tab-panel="documents"', false);
+        $response->assertDontSee('Document Settings');
+        $response->assertDontSee('Allowed File Formats');
 
-        Storage::disk('local')->assertExists('settings/document.json');
-        $saved = json_decode(Storage::disk('local')->get('settings/document.json'), true);
-        $this->assertSame('Electrical Doc', $saved['default_document_type']);
-        $this->assertSame(25, $saved['max_upload_size']);
-        $this->assertSame('unavailable', $saved['default_status']);
-        $this->assertSame(['PDF', 'XLSX'], $saved['allowed_formats']);
-
-        $invalidResponse = $this->actingAs($user)->from(route('settings.index'))->put(route('settings.documents'), [
-            'default_document_type' => 'Drawing',
-            'max_upload_size' => 50,
-            'default_status' => 'available',
-            'allowed_formats' => ['DWG'],
-        ]);
-
-        $invalidResponse->assertRedirect(route('settings.index'));
-        $invalidResponse->assertSessionHasErrors('allowed_formats.0');
+        // Default active panel is profile (not hidden)
+        $response->assertSee('<div data-tab-panel="profile" class="">', false);
+        $response->assertSee('<div data-tab-panel="racks" class="hidden">', false);
     }
 
     public function test_user_can_add_and_delete_rack(): void
@@ -163,6 +147,102 @@ class SettingsTest extends TestCase
         $this->assertNull(collect($remaining)->firstWhere('code', 'R-13'));
     }
 
+    public function test_admin_can_edit_rack_and_maintenance_rack_is_filtered_from_add_document(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $viewer = User::factory()->create(['role' => 'viewer']);
+
+        Document::create([
+            'document_no' => 'DOC-R01-HIST',
+            'title' => 'Legacy Turbine Schematic',
+            'rack' => 'R-01',
+        ]);
+
+        // Settings page renders edit rack button and form
+        $settingsPage = $this->actingAs($admin)->get(route('settings.index'));
+        $settingsPage->assertOk();
+        $settingsPage->assertSee('edit-rack-btn');
+        $settingsPage->assertSee('editRackForm');
+
+        // Viewer is forbidden from updating a rack
+        $this->actingAs($viewer)
+            ->put(route('settings.racks.update', '1'), [
+                'rack_number' => 'R-01',
+                'rack_name' => 'Unauthorized',
+                'rack_status' => 'Maintenance',
+            ])
+            ->assertForbidden();
+
+        // Duplicate rack number (R-02) is rejected when editing R-01
+        $duplicateResponse = $this->actingAs($admin)
+            ->from(route('settings.index'))
+            ->put(route('settings.racks.update', '1'), [
+                'rack_number' => 'R-02',
+                'rack_name' => 'Duplicate Code',
+                'rack_status' => 'Active',
+            ]);
+        $duplicateResponse->assertRedirect(route('settings.index'));
+        $duplicateResponse->assertSessionHasErrors('rack_number');
+
+        // Admin updates R-01 to Maintenance with new name & description
+        $updateResponse = $this->actingAs($admin)->put(route('settings.racks.update', '1'), [
+            'rack_number' => 'R-01',
+            'rack_name' => 'Turbine Overhaul Bay',
+            'rack_description' => 'Temporarily under shelf reorganization',
+            'rack_status' => 'Maintenance',
+        ]);
+
+        $updateResponse->assertRedirect(route('settings.index'));
+        $updateResponse->assertSessionHas('active_tab', 'racks');
+        $updateResponse->assertSessionHas('success');
+
+        $racks = json_decode(Storage::disk('local')->get('settings/racks.json'), true);
+        $rack1 = collect($racks)->firstWhere('id', '1');
+        $this->assertSame('Turbine Overhaul Bay', $rack1['name']);
+        $this->assertSame('Temporarily under shelf reorganization', $rack1['description']);
+        $this->assertSame('Maintenance', $rack1['status']);
+
+        // Add Document dropdown excludes R-01 (Maintenance) and keeps R-02 (Active)
+        $createPage = $this->actingAs($admin)->get(route('documents.create'));
+        $createPage->assertOk();
+        $createPage->assertDontSee('<option value="R-01"', false);
+        $createPage->assertSee('<option value="R-02"', false);
+
+        // Submitting a document to Maintenance rack R-01 is rejected
+        $storeInvalid = $this->actingAs($admin)->from(route('documents.create'))->post(route('documents.store'), [
+            'document_no' => 'DOC-NEW-99',
+            'title' => 'New Turbine Doc',
+            'vendor' => 'GE',
+            'document_type' => 'Drawing',
+            'date' => '2026-12-09',
+            'rack' => 'R-01',
+        ]);
+        $storeInvalid->assertRedirect(route('documents.create'));
+        $storeInvalid->assertSessionHasErrors('rack');
+
+        // Browse by Rack still renders R-01 safely with Maintenance badge and historical document
+        $browsePage = $this->actingAs($viewer)->get(route('documents.racks', ['rack' => 'R-01']));
+        $browsePage->assertOk();
+        $browsePage->assertSee('R-01');
+        $browsePage->assertSee('Maintenance');
+        $browsePage->assertSee('Legacy Turbine Schematic');
+
+        // Admin updates R-01 back to Active
+        $restoreResponse = $this->actingAs($admin)->put(route('settings.racks.update', '1'), [
+            'rack_number' => 'R-01',
+            'rack_name' => 'Turbine Drawings',
+            'rack_description' => 'Turbine & rotating equipment drawings',
+            'rack_status' => 'Active',
+        ]);
+        $restoreResponse->assertRedirect(route('settings.index'));
+        $restoreResponse->assertSessionHas('active_tab', 'racks');
+
+        $createPageAfter = $this->actingAs($admin)->get(route('documents.create'));
+        $createPageAfter->assertOk();
+        $createPageAfter->assertSee('<option value="R-01"', false);
+    }
+
     public function test_user_can_add_and_delete_users_except_self(): void
     {
         Storage::fake('local');
@@ -170,28 +250,28 @@ class SettingsTest extends TestCase
 
         $createResponse = $this->actingAs($admin)->post(route('settings.users.store'), [
             'name' => 'Budi Santoso',
-            'email' => 'budi@indocement.test',
+            'username' => 'budi',
             'password' => 'secret123',
             'role' => 'Viewer',
-            'status' => 'Inactive',
         ]);
 
         $createResponse->assertRedirect(route('settings.index'));
         $createResponse->assertSessionHas('success');
         $createResponse->assertSessionHas('active_tab', 'users');
 
-        $created = User::where('email', 'budi@indocement.test')->first();
+        $created = User::where('username', 'budi')->first();
         $this->assertNotNull($created);
         $this->assertSame('Budi Santoso', $created->name);
+        $this->assertSame('budi', $created->username);
+        $this->assertSame('budi@p611.local', $created->email);
         $this->assertSame('viewer', $created->role);
         $this->assertTrue(Hash::check('secret123', $created->password));
 
         $invalidRoleResponse = $this->actingAs($admin)->from(route('settings.index'))->post(route('settings.users.store'), [
             'name' => 'Invalid Role User',
-            'email' => 'invalid@indocement.test',
+            'username' => 'invaliduser',
             'password' => 'secret123',
             'role' => 'Document Controller',
-            'status' => 'Active',
         ]);
         $invalidRoleResponse->assertRedirect(route('settings.index'));
         $invalidRoleResponse->assertSessionHasErrors('role');
@@ -214,6 +294,7 @@ class SettingsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $viewer = User::factory()->create([
             'name' => 'Viewer User',
+            'username' => 'vieweruser',
             'email' => 'viewer@indocement.test',
             'role' => 'viewer',
             'password' => Hash::make('viewer123'),
@@ -222,10 +303,9 @@ class SettingsTest extends TestCase
         // Admin edits the viewer account
         $updateResponse = $this->actingAs($admin)->put(route('settings.users.update', $viewer), [
             'name' => 'Updated Viewer',
-            'email' => 'updated.viewer@indocement.test',
+            'username' => 'updatedviewer',
             'password' => 'newpass123',
             'role' => 'Admin',
-            'status' => 'Inactive',
         ]);
 
         $updateResponse->assertRedirect(route('settings.index'));
@@ -234,7 +314,7 @@ class SettingsTest extends TestCase
 
         $viewer->refresh();
         $this->assertSame('Updated Viewer', $viewer->name);
-        $this->assertSame('updated.viewer@indocement.test', $viewer->email);
+        $this->assertSame('updatedviewer', $viewer->username);
         $this->assertSame('admin', $viewer->role);
         $this->assertTrue(Hash::check('newpass123', $viewer->password));
 
@@ -259,25 +339,24 @@ class SettingsTest extends TestCase
         $this->actingAs($viewer)->get(route('settings.index'))->assertForbidden();
         $this->actingAs($viewer)->put(route('settings.profile'), [])->assertForbidden();
         $this->actingAs($viewer)->put(route('settings.password'), [])->assertForbidden();
-        $this->actingAs($viewer)->put(route('settings.documents'), [])->assertForbidden();
         $this->actingAs($viewer)->post(route('settings.racks.store'), [])->assertForbidden();
-        $this->actingAs($viewer)->put(route('settings.preferences'), [])->assertForbidden();
+        $this->actingAs($viewer)->put(route('settings.racks.update', '1'), [])->assertForbidden();
+        $this->actingAs($viewer)->delete(route('settings.racks.destroy', '1'))->assertForbidden();
+        $this->actingAs($viewer)->post(route('library.sync'))->assertForbidden();
         $this->actingAs($viewer)->post(route('settings.sync'))->assertForbidden();
         $this->actingAs($viewer)->post(route('settings.cache-clear'))->assertForbidden();
 
         $this->actingAs($viewer)->post(route('settings.users.store'), [
             'name' => 'Unauthorized',
-            'email' => 'unauth@indocement.test',
+            'username' => 'unauth',
             'password' => 'secret123',
             'role' => 'Viewer',
-            'status' => 'Active',
         ])->assertForbidden();
 
         $this->actingAs($viewer)->put(route('settings.users.update', $admin), [
             'name' => 'Hacked',
-            'email' => $admin->email,
+            'username' => $admin->username,
             'role' => 'Viewer',
-            'status' => 'Active',
         ])->assertForbidden();
 
         $this->actingAs($viewer)->put(route('settings.users.save'), [])->assertForbidden();
@@ -288,6 +367,7 @@ class SettingsTest extends TestCase
     {
         $user = User::factory()->create([
             'name' => 'Old Name',
+            'username' => 'oldadmin',
             'email' => 'old@indocement.test',
             'password' => Hash::make('secret123'),
             'role' => 'admin',
@@ -295,7 +375,7 @@ class SettingsTest extends TestCase
 
         $response = $this->actingAs($user)->put(route('settings.profile'), [
             'name' => 'New Admin Name',
-            'email' => 'new@indocement.test',
+            'username' => 'newadmin',
         ]);
 
         $response->assertRedirect(route('settings.index'));
@@ -304,7 +384,7 @@ class SettingsTest extends TestCase
 
         $user->refresh();
         $this->assertSame('New Admin Name', $user->name);
-        $this->assertSame('new@indocement.test', $user->email);
+        $this->assertSame('newadmin', $user->username);
         $this->assertTrue(Hash::check('secret123', $user->password));
     }
 
@@ -315,6 +395,7 @@ class SettingsTest extends TestCase
 
         $admin = User::factory()->create([
             'name' => 'Admin Photo',
+            'username' => 'adminphoto',
             'email' => 'photo@indocement.test',
             'role' => 'admin',
         ]);
@@ -323,7 +404,7 @@ class SettingsTest extends TestCase
 
         $response = $this->actingAs($admin)->put(route('settings.profile'), [
             'name' => 'Admin Photo',
-            'email' => 'photo@indocement.test',
+            'username' => 'adminphoto',
             'avatar' => $photo,
         ]);
 
@@ -423,7 +504,7 @@ class SettingsTest extends TestCase
         $response = $this->actingAs($user)->post(route('settings.sync'));
         $response->assertRedirect(route('settings.index'));
         $response->assertSessionHas('success');
-        $response->assertSessionHas('active_tab', 'documents');
+        $response->assertSessionHas('active_tab', 'profile');
 
         $failingGoogleMock = $this->createMock(GoogleSheetsService::class);
         $failingGoogleMock->expects($this->once())->method('clearCache');
@@ -439,7 +520,7 @@ class SettingsTest extends TestCase
         $errorResponse = $this->actingAs($user)->post(route('settings.sync'));
         $errorResponse->assertRedirect(route('settings.index'));
         $errorResponse->assertSessionHas('error');
-        $errorResponse->assertSessionHas('active_tab', 'documents');
+        $errorResponse->assertSessionHas('active_tab', 'profile');
     }
 
     public function test_cache_clear_endpoint_clears_caches_and_redirects(): void
@@ -450,31 +531,6 @@ class SettingsTest extends TestCase
 
         $response->assertRedirect(route('settings.index'));
         $response->assertSessionHas('success');
-        $response->assertSessionHas('active_tab', 'preferences');
-    }
-
-    public function test_user_can_save_system_preferences(): void
-    {
-        Storage::fake('local');
-        $user = User::factory()->create(['role' => 'admin']);
-
-        $response = $this->actingAs($user)->put(route('settings.preferences'), [
-            'date_format' => 'YYYY-MM-DD',
-            'language' => 'Bahasa Indonesia',
-            'email_notifications' => '1',
-            'rack_status_alerts' => '1',
-        ]);
-
-        $response->assertRedirect(route('settings.index'));
-        $response->assertSessionHas('success');
-        $response->assertSessionHas('active_tab', 'preferences');
-
-        Storage::disk('local')->assertExists('settings/preferences.json');
-        $saved = json_decode(Storage::disk('local')->get('settings/preferences.json'), true);
-        $this->assertSame('YYYY-MM-DD', $saved['date_format']);
-        $this->assertSame('Bahasa Indonesia', $saved['language']);
-        $this->assertTrue($saved['email_notifications']);
-        $this->assertFalse($saved['document_activity_alerts']);
-        $this->assertTrue($saved['rack_status_alerts']);
+        $response->assertSessionHas('active_tab', 'profile');
     }
 }

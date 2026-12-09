@@ -48,32 +48,12 @@ class Document extends Model
     }
 
     /**
-     * Determine display content type (uses Content column if filled, or infers from Title).
+     * Determine display content (returns Content column if filled, or '-' when empty).
      */
     public function getDisplayContentAttribute(): string
     {
         $content = trim((string) $this->content);
-        if ($content !== '') {
-            return $content;
-        }
 
-        $titleUpper = strtoupper((string) $this->title);
-        if (str_contains($titleUpper, 'DRAWING')) {
-            return 'Drawing';
-        }
-        if (str_contains($titleUpper, 'MANUAL') || str_contains($titleUpper, 'INSTRUCTION')) {
-            return 'Manual';
-        }
-        if (str_contains($titleUpper, 'PART') || str_contains($titleUpper, 'LIST')) {
-            return 'Parts List';
-        }
-        if (str_contains($titleUpper, 'DATASHEET') || str_contains($titleUpper, 'DATA SHEET')) {
-            return 'Datasheet';
-        }
-        if (str_contains($titleUpper, 'ELECTRICAL')) {
-            return 'Electrical Doc';
-        }
-
-        return '-';
+        return $content !== '' ? $content : '-';
     }
 }

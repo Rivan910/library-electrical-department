@@ -111,7 +111,7 @@
             <!-- Filter Controls Box -->
             <form method="GET" action="{{ route('documents.reports') }}" class="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 mt-4">
                 <div class="flex flex-wrap lg:flex-nowrap items-end gap-3 w-full">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1 min-w-0">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-0">
                         <div class="min-w-0">
                             <label class="block text-[11px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5">DATE RANGE</label>
                             <select name="date_range" class="w-full h-10 px-3 bg-white border border-slate-200/90 rounded-xl text-xs font-medium text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 truncate">
@@ -129,16 +129,6 @@
                                 <option value="">All Vendors</option>
                                 @foreach ($vendors as $v)
                                     <option value="{{ $v }}" {{ $vendorFilter === $v ? 'selected' : '' }}>{{ $v }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="min-w-0">
-                            <label class="block text-[11px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5">DOCUMENT TYPE</label>
-                            <select name="document_type" class="w-full h-10 px-3 bg-white border border-slate-200/90 rounded-xl text-xs font-medium text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 truncate">
-                                <option value="">All Types</option>
-                                @foreach ($documentTypes as $dt)
-                                    <option value="{{ $dt }}" {{ $typeFilter === $dt ? 'selected' : '' }}>{{ $dt }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -237,59 +227,14 @@
             </div>
         </section>
 
-        <!-- Section 2: 2x2 Analytics Charts Grid -->
+        <!-- Section 2: Analytics Charts Grid -->
         @php
-            $typeColors = ['#2563EB', '#4F46E5', '#10B981', '#F59E0B', '#06B6D4', '#8B5CF6', '#EC4899'];
             $vendorBarColors = ['bg-blue-600', 'bg-indigo-600', 'bg-emerald-500', 'bg-sky-500', 'bg-violet-500', 'bg-amber-500'];
             $maxVendorCount = collect($byVendor)->max('count') ?: 1;
         @endphp
 
         <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <!-- Top-Left: Documents by Type -->
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-                <div class="flex items-center justify-between gap-2 mb-5">
-                    <div class="flex items-center gap-2.5">
-                        <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                            <i class="fas fa-chart-pie text-sm"></i>
-                        </span>
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Documents by Type</h3>
-                            <p class="text-[11px] text-slate-400">Category distribution</p>
-                        </div>
-                    </div>
-                    <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                        {{ number_format($totalDocuments) }} total
-                    </span>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
-                    <div class="sm:col-span-5 flex justify-center">
-                        <div class="relative w-44 h-44">
-                            <canvas id="chartByType"></canvas>
-                        </div>
-                    </div>
-
-                    <div class="sm:col-span-7 space-y-2.5">
-                        @forelse ($byType as $idx => $item)
-                            @php $color = $typeColors[$idx % count($typeColors)]; @endphp
-                            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-0">
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: {{ $color }};"></span>
-                                    <span class="font-semibold text-slate-700 truncate">{{ $item['label'] }}</span>
-                                </div>
-                                <div class="flex items-center gap-2 shrink-0">
-                                    <span class="font-bold text-slate-900">{{ number_format($item['count']) }}</span>
-                                    <span class="text-[11px] text-slate-400 w-11 text-right">{{ $item['percent'] }}%</span>
-                                </div>
-                            </div>
-                        @empty
-                            <div class="text-xs text-slate-400 py-6 text-center">No records match the current filters.</div>
-                        @endforelse
-                    </div>
-                </div>
-            </div>
-
-            <!-- Top-Right: Documents by Vendor -->
+            <!-- Top-Left: Documents by Vendor -->
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
                 <div class="flex items-center justify-between gap-2 mb-5">
                     <div class="flex items-center gap-2.5">
@@ -380,8 +325,8 @@
                 </div>
             </div>
 
-            <!-- Bottom-Right: Documents by Rack -->
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+            <!-- Bottom (Full Width): Documents by Rack -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 lg:col-span-2">
                 <div class="flex items-center justify-between gap-2 mb-5">
                     <div class="flex items-center gap-2.5">
                         <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -515,40 +460,6 @@ document.addEventListener('DOMContentLoaded', function () {
             ctx.restore();
         }
     };
-
-    const typeData = @json($byType);
-    const typePalette = ['#2563EB', '#4F46E5', '#10B981', '#F59E0B', '#06B6D4', '#8B5CF6', '#EC4899'];
-    const totalDocs = {{ (int) $totalDocuments }};
-
-    const typeCanvas = document.getElementById('chartByType');
-    if (typeCanvas) {
-        new Chart(typeCanvas, {
-            type: 'doughnut',
-            data: {
-                labels: typeData.length ? typeData.map(i => i.label) : ['No Data'],
-                datasets: [{
-                    data: typeData.length ? typeData.map(i => i.count) : [1],
-                    backgroundColor: typeData.length ? typeData.map((_, i) => typePalette[i % typePalette.length]) : ['#E2E8F0'],
-                    borderWidth: 2,
-                    borderColor: '#FFFFFF',
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                cutout: '70%',
-                plugins: {
-                    legend: { display: false },
-                    tooltip: { enabled: typeData.length > 0 },
-                    centerText: {
-                        value: totalDocs.toLocaleString(),
-                        label: 'Documents',
-                    }
-                }
-            },
-            plugins: [centerTextPlugin]
-        });
-    }
 
     const availCount = {{ (int) $availableDocuments }};
     const unavailCount = {{ (int) $unavailableDocuments }};

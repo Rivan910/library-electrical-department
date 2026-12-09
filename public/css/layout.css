@@ -90,6 +90,10 @@ body {
     flex-shrink: 0;
 }
 
+.wtl-nav.is-viewer {
+    padding-bottom: 24px;
+}
+
 .wtl-nav-link {
     display: flex;
     align-items: center;

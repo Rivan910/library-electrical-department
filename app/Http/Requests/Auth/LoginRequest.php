@@ -41,13 +41,18 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $username = $this->input('username');
+        $username = trim((string) $this->input('username'));
 
-        // Cari user berdasarkan kolom name
-        $user = User::where('name', $username)->first();
+        // Cari user berdasarkan kolom username (dengan fallback ke name jika username belum terisi)
+        $user = User::where('username', $username)->first();
+        if (!$user) {
+            $user = User::whereNull('username')->where('name', $username)->first();
+        }
+
+        $storedUsername = $user?->username ?? $user?->name;
 
         // Username harus sama persis (case-sensitive)
-        if (!$user || $user->name !== $username) {
+        if (!$user || $storedUsername !== $username) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

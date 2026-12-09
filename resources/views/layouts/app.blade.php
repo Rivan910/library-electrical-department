@@ -46,7 +46,8 @@
                     <p class="wtl-brand-sub">Find &bull; Access &bull; Use</p>
                 </div>
 
-                <nav class="wtl-nav">
+                @php $isSidebarAdmin = auth()->check() && strtolower((string) auth()->user()->role) === 'admin'; @endphp
+                <nav class="wtl-nav {{ $isSidebarAdmin ? '' : 'is-viewer pb-6' }}">
                     <a href="{{ route('dashboard') }}" class="wtl-nav-link {{ (request()->routeIs('dashboard') || request()->routeIs('documents.index') || request()->routeIs('library.index')) ? 'is-active' : '' }}">
                         <i class="fas fa-th-large"></i>
                         <span>Library</span>

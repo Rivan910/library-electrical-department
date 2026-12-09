@@ -139,7 +139,6 @@
                 <th>Document Number</th>
                 <th>Document Title</th>
                 <th>Vendor</th>
-                <th>Document Type</th>
                 <th>Rack</th>
                 <th>Date Added</th>
                 <th>Status</th>
@@ -147,13 +146,11 @@
         </thead>
         <tbody>
             @forelse ($documents as $idx => $doc)
-                @php $docType = trim((string) ($doc->type ?: $doc->display_content)); @endphp
                 <tr>
                     <td>{{ $idx + 1 }}</td>
                     <td><strong>{{ $doc->document_no }}</strong></td>
                     <td>{{ $doc->title ?: '-' }}</td>
                     <td>{{ $doc->vendor ?: '-' }}</td>
-                    <td>{{ $docType !== '' ? $docType : '-' }}</td>
                     <td>{{ $doc->rack ?: '-' }}</td>
                     <td>{{ $doc->created_at ? $doc->created_at->format('d M Y') : ($doc->date ?: '-') }}</td>
                     <td>
@@ -166,7 +163,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" style="text-align:center;padding:24px;color:#64748B;">No records match the applied filters.</td>
+                    <td colspan="7" style="text-align:center;padding:24px;color:#64748B;">No records match the applied filters.</td>
                 </tr>
             @endforelse
         </tbody>

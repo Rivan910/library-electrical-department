@@ -87,4 +87,85 @@ class DocumentUploadTest extends TestCase
         $response->assertSessionHasErrors('file');
         $this->assertDatabaseMissing('documents', ['document_no' => 'EL-BAD-001']);
     }
+
+    public function test_content_is_not_auto_guessed_from_title_and_is_nullable_on_create(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $syncMock = $this->createMock(LibrarySheetSyncService::class);
+        $syncMock->expects($this->once())
+            ->method('appendDocument')
+            ->with($this->callback(fn (Document $doc) => $doc->content === null));
+        $this->app->instance(LibrarySheetSyncService::class, $syncMock);
+
+        $createResponse = $this->actingAs($admin)->post(route('documents.store'), [
+            'document_no' => 'EL-RAW-001',
+            'title' => 'Main Turbine Drawing Manual Electrical Parts List',
+            'vendor' => 'Siemens',
+            'date' => '2026-12-09',
+            'rack' => 'R-01',
+            'content' => '',
+        ]);
+
+        $createResponse->assertRedirect(route('library.index'));
+        $createResponse->assertSessionHas('success');
+
+        $doc = Document::where('document_no', 'EL-RAW-001')->firstOrFail();
+        $this->assertNull($doc->content);
+        $this->assertSame('-', $doc->display_content);
+        $this->assertSame([], \App\Http\Controllers\DocumentController::getDistinctDocumentTypes());
+
+        $createPage = $this->actingAs($admin)->get(route('documents.create'));
+        $createPage->assertOk();
+        $createPage->assertSee('Content');
+        $createPage->assertDontSee('Document Type');
+
+        $editPage = $this->actingAs($admin)->get(route('documents.edit', $doc));
+        $editPage->assertOk();
+        $editPage->assertSee('Content');
+        $editPage->assertDontSee('Document Type');
+        $editPage->assertHeader('X-Content-Type-Options', 'nosniff');
+        $editPage->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
+
+    public function test_spoofed_mime_type_with_pdf_extension_and_path_traversal_are_rejected(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'spoof_');
+        file_put_contents($tmpPath, 'PLAIN TEXT CONTENT NOT A VALID PDF HEADER');
+        $spoofedPdf = new UploadedFile($tmpPath, 'spoofed.pdf', 'application/pdf', null, true);
+
+        try {
+            $response = $this->actingAs($admin)->from(route('documents.create'))->post(route('documents.store'), [
+                'document_no' => 'EL-SPOOF-001',
+                'title' => 'Spoofed Payload Test',
+                'vendor' => 'ABB',
+                'date' => '2026-12-09',
+                'rack' => 'R-01',
+                'file' => $spoofedPdf,
+            ]);
+        } finally {
+            if (file_exists($tmpPath)) {
+                @unlink($tmpPath);
+            }
+        }
+
+        $response->assertRedirect(route('documents.create'));
+        $response->assertSessionHasErrors('file');
+        $this->assertDatabaseMissing('documents', ['document_no' => 'EL-SPOOF-001']);
+
+        $traversedDoc = Document::create([
+            'document_no' => 'EL-TRAV-001',
+            'title' => 'Traversal Attempt',
+            'vendor' => 'Siemens',
+            'date' => '2026-12-09',
+            'rack' => 'R-01',
+            'file_path' => '../.env',
+        ]);
+
+        $this->actingAs($admin)->get(route('documents.view', $traversedDoc))->assertNotFound();
+        $this->actingAs($admin)->get(route('documents.download', $traversedDoc))->assertNotFound();
+    }
 }

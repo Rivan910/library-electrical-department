@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class DashboardController extends Controller
@@ -26,7 +27,6 @@ class DashboardController extends Controller
 
         $search = trim((string) $request->input('search', ''));
         $vendorFilter = trim((string) $request->input('vendor', ''));
-        $typeFilter = trim((string) $request->input('type', ''));
         $rackFilter = trim((string) $request->input('rack', ''));
 
         // Daftar pilihan dropdown diambil langsung dari data nyata di database
@@ -51,12 +51,13 @@ class DashboardController extends Controller
         natsort($racks);
         $racks = array_values($racks);
 
-        // Kumpulkan daftar Content / Tipe Dokumen secara dinamis
-        $types = DocumentController::getDistinctDocumentTypes();
-
         // Query utama untuk tabel dokumen (natural sort by document_no)
+        $orderBySql = DB::getDriverName() === 'sqlite'
+            ? 'CAST(document_no AS INTEGER) ASC, LENGTH(document_no) ASC, document_no ASC, id ASC'
+            : 'CAST(SUBSTRING_INDEX(document_no, "-", 1) AS UNSIGNED) ASC, document_no ASC, id ASC';
+
         $query = Document::query()
-            ->orderByRaw('CAST(SUBSTRING_INDEX(document_no, "-", 1) AS UNSIGNED) ASC, document_no ASC, id ASC');
+            ->orderByRaw($orderBySql);
 
         if ($vendorFilter !== '') {
             $query->where('vendor', $vendorFilter);
@@ -64,25 +65,6 @@ class DashboardController extends Controller
 
         if ($rackFilter !== '') {
             $query->where('rack', $rackFilter);
-        }
-
-        if ($typeFilter !== '') {
-            $query->where(function (Builder $q) use ($typeFilter) {
-                $q->where('content', $typeFilter);
-
-                $lower = strtolower($typeFilter);
-                if ($lower === 'drawing') {
-                    $q->orWhere('title', 'like', '%DRAWING%');
-                } elseif ($lower === 'electrical doc') {
-                    $q->orWhere('title', 'like', '%ELECTRICAL%');
-                } elseif ($lower === 'parts list') {
-                    $q->orWhere('title', 'like', '%PART%')->orWhere('title', 'like', '%LIST%');
-                } elseif ($lower === 'manual') {
-                    $q->orWhere('title', 'like', '%MANUAL%')->orWhere('title', 'like', '%INSTRUCTION%');
-                } elseif ($lower === 'datasheet') {
-                    $q->orWhere('title', 'like', '%DATASHEET%')->orWhere('title', 'like', '%DATA SHEET%');
-                }
-            });
         }
 
         if ($search !== '') {
@@ -161,11 +143,9 @@ class DashboardController extends Controller
             'documents' => $documents,
             'stats' => $stats,
             'vendors' => $vendors,
-            'types' => $types,
             'racks' => $racks,
             'search' => $search,
             'vendorFilter' => $vendorFilter,
-            'typeFilter' => $typeFilter,
             'rackFilter' => $rackFilter,
             'lastSyncedAt' => $lastSyncedAt,
         ]);

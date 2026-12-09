@@ -100,10 +100,30 @@
             </div>
 
             @php
-                $initialRackPage = in_array($selectedRack, ['R-09', 'R-10', 'R-11', 'R-12'], true) ? 2 : 1;
+                $racksPerPage = 8;
+                $totalRacksCount = count($rackStats);
+                $totalRackPages = max(1, (int) ceil($totalRacksCount / $racksPerPage));
+                $selectedRackIndex = 0;
+                foreach ($rackStats as $idx => $rackItem) {
+                    if (($rackItem['code'] ?? '') === $selectedRack) {
+                        $selectedRackIndex = $idx;
+                        break;
+                    }
+                }
+                $initialRackPage = intdiv($selectedRackIndex, $racksPerPage) + 1;
+
+                $rackPageSummaries = [];
+                for ($p = 1; $p <= $totalRackPages; $p++) {
+                    $slice = array_slice($rackStats, ($p - 1) * $racksPerPage, $racksPerPage);
+                    $firstCode = $slice[0]['code'] ?? '';
+                    $lastCode = $slice[count($slice) - 1]['code'] ?? $firstCode;
+                    $rackPageSummaries[$p] = $firstCode !== ''
+                        ? sprintf('Showing %s – %s of %d racks', $firstCode, $lastCode, $totalRacksCount)
+                        : sprintf('Showing 0 of %d racks', $totalRacksCount);
+                }
             @endphp
 
-            <!-- 12-Rack Grid (8 per page: 2 rows x 4 columns) -->
+            <!-- Dynamic Rack Grid (8 per page: 2 rows x 4 columns) -->
             <div id="rackDirectoryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
                 @foreach ($rackStats as $rack)
                     @php
@@ -111,7 +131,7 @@
                         $totalDocs = $rack['total_documents'];
                         $availDocs = $rack['available_documents'];
                         $needsAttention = $rack['needs_attention'];
-                        $rackPage = $loop->index < 8 ? 1 : 2;
+                        $rackPage = intdiv($loop->index, $racksPerPage) + 1;
                     @endphp
                     <a
                         href="{{ route('documents.racks', ['rack' => $rack['code']]) }}"
@@ -177,7 +197,7 @@
             <!-- Rack Directory Pagination Bar -->
             <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div id="rackPageIndicator" class="text-xs text-slate-500 font-medium">
-                    {{ $initialRackPage === 1 ? 'Showing R-01 – R-08 of 12 racks' : 'Showing R-09 – R-12 of 12 racks' }}
+                    {{ $rackPageSummaries[$initialRackPage] ?? '' }}
                 </div>
 
                 <div class="flex items-center gap-1.5">
@@ -186,35 +206,28 @@
                         type="button"
                         onclick="setRackPage(currentRackPage - 1)"
                         class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1"
-                        {{ $initialRackPage === 1 ? 'disabled' : '' }}
+                        {{ $initialRackPage <= 1 ? 'disabled' : '' }}
                     >
                         <span>&lt; Prev</span>
                     </button>
 
-                    <button
-                        id="rackPageBtn1"
-                        type="button"
-                        onclick="setRackPage(1)"
-                        class="px-3 py-1.5 text-xs font-medium rounded-lg border {{ $initialRackPage === 1 ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-700 hover:bg-slate-50' }}"
-                    >
-                        1
-                    </button>
-
-                    <button
-                        id="rackPageBtn2"
-                        type="button"
-                        onclick="setRackPage(2)"
-                        class="px-3 py-1.5 text-xs font-medium rounded-lg border {{ $initialRackPage === 2 ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-700 hover:bg-slate-50' }}"
-                    >
-                        2
-                    </button>
+                    @for ($p = 1; $p <= $totalRackPages; $p++)
+                        <button
+                            type="button"
+                            data-rack-page-btn="{{ $p }}"
+                            onclick="setRackPage({{ $p }})"
+                            class="rack-page-btn px-3 py-1.5 text-xs font-medium rounded-lg border {{ $initialRackPage === $p ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-700 hover:bg-slate-50' }}"
+                        >
+                            {{ $p }}
+                        </button>
+                    @endfor
 
                     <button
                         id="rackNextBtn"
                         type="button"
                         onclick="setRackPage(currentRackPage + 1)"
                         class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1"
-                        {{ $initialRackPage === 2 ? 'disabled' : '' }}
+                        {{ $initialRackPage >= $totalRackPages ? 'disabled' : '' }}
                     >
                         <span>Next &gt;</span>
                     </button>
@@ -757,10 +770,12 @@
         }
     });
 
-    let currentRackPage = {{ in_array($selectedRack, ['R-09', 'R-10', 'R-11', 'R-12'], true) ? 2 : 1 }};
+    const totalRackPages = {{ $totalRackPages }};
+    const rackPageSummaries = @json($rackPageSummaries);
+    let currentRackPage = {{ $initialRackPage }};
 
     function setRackPage(page) {
-        const targetPage = Math.max(1, Math.min(2, page));
+        const targetPage = Math.max(1, Math.min(totalRackPages, page));
         currentRackPage = targetPage;
 
         document.querySelectorAll('.rack-dir-card').forEach(function (card) {
@@ -776,30 +791,23 @@
 
         const indicator = document.getElementById('rackPageIndicator');
         if (indicator) {
-            indicator.textContent = targetPage === 1
-                ? 'Showing R-01 – R-08 of 12 racks'
-                : 'Showing R-09 – R-12 of 12 racks';
+            indicator.textContent = rackPageSummaries[targetPage] || '';
         }
 
         const prevBtn = document.getElementById('rackPrevBtn');
         const nextBtn = document.getElementById('rackNextBtn');
-        if (prevBtn) prevBtn.disabled = targetPage === 1;
-        if (nextBtn) nextBtn.disabled = targetPage === 2;
+        if (prevBtn) prevBtn.disabled = targetPage <= 1;
+        if (nextBtn) nextBtn.disabled = targetPage >= totalRackPages;
 
-        const btn1 = document.getElementById('rackPageBtn1');
-        const btn2 = document.getElementById('rackPageBtn2');
-        if (btn1 && btn2) {
-            const activeClasses = ['bg-blue-600', 'text-white', 'border-blue-600'];
-            const inactiveClasses = ['border-slate-200', 'text-slate-700', 'hover:bg-slate-50'];
+        const activeClasses = ['bg-blue-600', 'text-white', 'border-blue-600'];
+        const inactiveClasses = ['border-slate-200', 'text-slate-700', 'hover:bg-slate-50'];
 
-            [
-                { el: btn1, isActive: targetPage === 1 },
-                { el: btn2, isActive: targetPage === 2 },
-            ].forEach(function (item) {
-                item.el.classList.remove(...activeClasses, ...inactiveClasses);
-                item.el.classList.add(...(item.isActive ? activeClasses : inactiveClasses));
-            });
-        }
+        document.querySelectorAll('.rack-page-btn').forEach(function (btn) {
+            const btnPage = parseInt(btn.getAttribute('data-rack-page-btn'), 10);
+            const isActive = btnPage === targetPage;
+            btn.classList.remove(...activeClasses, ...inactiveClasses);
+            btn.classList.add(...(isActive ? activeClasses : inactiveClasses));
+        });
     }
 </script>
 @endsection

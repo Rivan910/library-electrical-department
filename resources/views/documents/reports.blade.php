@@ -326,6 +326,10 @@
             </div>
 
             <!-- Bottom (Full Width): Documents by Rack -->
+            @php
+                $firstRackLabel = $racks[0] ?? 'R-01';
+                $lastRackLabel = count($racks) > 0 ? $racks[count($racks) - 1] : $firstRackLabel;
+            @endphp
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 lg:col-span-2">
                 <div class="flex items-center justify-between gap-2 mb-5">
                     <div class="flex items-center gap-2.5">
@@ -334,11 +338,13 @@
                         </span>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900">Documents by Rack</h3>
-                            <p class="text-[11px] text-slate-400">Distribution across R-01 to R-12</p>
+                            <p class="text-[11px] text-slate-400">
+                                {{ count($racks) > 1 ? "Distribution across {$firstRackLabel} to {$lastRackLabel}" : "Distribution for {$firstRackLabel}" }}
+                            </p>
                         </div>
                     </div>
                     <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                        12 active racks
+                        {{ count($racks) }} {{ count($racks) === 1 ? 'rack' : 'racks' }}
                     </span>
                 </div>
 

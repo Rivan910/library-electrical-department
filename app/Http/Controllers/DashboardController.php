@@ -39,17 +39,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $dbRacks = Document::query()
-            ->whereNotNull('rack')
-            ->where('rack', '!=', '')
-            ->distinct()
-            ->pluck('rack')
-            ->values()
-            ->all();
-        $defaultRacks = array_map(fn ($i) => 'R-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), range(1, 12));
-        $racks = array_values(array_unique(array_merge($defaultRacks, $dbRacks)));
-        natsort($racks);
-        $racks = array_values($racks);
+        $racks = SettingController::getAllRackCodes();
 
         // Query utama untuk tabel dokumen (natural sort by document_no)
         $orderBySql = DB::getDriverName() === 'sqlite'

@@ -640,13 +640,46 @@ class SettingController extends Controller
      */
     public static function getActiveRackCodes(): array
     {
-        return array_values(array_map(
-            fn (array $rack) => $rack['code'],
+        $codes = array_values(array_map(
+            fn (array $rack) => strtoupper(trim((string) ($rack['code'] ?? ''))),
             array_filter(
                 self::getConfiguredRacks(),
                 fn (array $rack) => strtolower((string) ($rack['status'] ?? 'Active')) === 'active'
             )
         ));
+
+        $codes = array_values(array_filter(array_unique($codes), fn (string $code) => $code !== ''));
+        natsort($codes);
+
+        return array_values($codes);
+    }
+
+    /**
+     * Return all known rack codes (configured racks merged with distinct document racks), naturally sorted.
+     */
+    public static function getAllRackCodes(): array
+    {
+        $configuredCodes = array_map(
+            fn (array $rack) => strtoupper(trim((string) ($rack['code'] ?? ''))),
+            self::getConfiguredRacks()
+        );
+
+        $documentCodes = Document::query()
+            ->whereNotNull('rack')
+            ->where('rack', '!=', '')
+            ->distinct()
+            ->pluck('rack')
+            ->map(fn ($rack) => strtoupper(trim((string) $rack)))
+            ->all();
+
+        $merged = array_values(array_filter(
+            array_unique(array_merge($configuredCodes, $documentCodes)),
+            fn (string $code) => $code !== ''
+        ));
+
+        natsort($merged);
+
+        return array_values($merged);
     }
 
     private function getRacks(): array

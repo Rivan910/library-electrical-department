@@ -533,4 +533,78 @@ class SettingsTest extends TestCase
         $response->assertSessionHas('success');
         $response->assertSessionHas('active_tab', 'profile');
     }
+
+    public function test_racks_stay_synced_between_settings_library_browse_by_rack_and_reports(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $syncMock = $this->createMock(LibrarySheetSyncService::class);
+        $syncMock->method('sync')->willReturn([
+            'total_rows' => 0,
+            'inserted' => 0,
+            'updated' => 0,
+            'unchanged' => 0,
+            'deleted' => 0,
+        ]);
+        $this->app->instance(LibrarySheetSyncService::class, $syncMock);
+
+        // 1. Add R-13 in Settings
+        $this->actingAs($admin)->post(route('settings.racks.store'), [
+            'rack_number' => 'R-13',
+            'rack_name' => 'Spare Archive',
+            'rack_description' => 'Extra shelf',
+            'rack_status' => 'Active',
+        ])->assertRedirect(route('settings.index'));
+
+        // Library dropdown and KPI reflect R-13
+        $libraryResponse = $this->actingAs($admin)->get(route('library.index'));
+        $libraryResponse->assertOk();
+        $libraryResponse->assertSee('<option value="R-13"', false);
+        $libraryResponse->assertSee('Rack R-13', false);
+        $libraryResponse->assertSee('<span class="wtl-kpi-num">13</span>', false);
+
+        // Browse by Rack reflects R-13 with dynamic pagination text and selects page 2
+        $racksResponse = $this->actingAs($admin)->get(route('documents.racks', ['rack' => 'R-13']));
+        $racksResponse->assertOk();
+        $racksResponse->assertSee('Showing R-09 – R-13 of 13 racks');
+        $racksResponse->assertSee('let currentRackPage = 2;', false);
+
+        // Reports dropdown, label, and chart reflect R-13
+        $reportsResponse = $this->actingAs($admin)->get(route('documents.reports'));
+        $reportsResponse->assertOk();
+        $reportsResponse->assertSee('<option value="R-13"', false);
+        $reportsResponse->assertSee('Distribution across R-01 to R-13');
+        $reportsResponse->assertSee('13 racks');
+
+        // 2. Document in DB with R-14 also surfaces across Library, Browse by Rack, and Reports
+        Document::create([
+            'document_no' => 'DOC-R14-001',
+            'title' => 'External Rack Doc',
+            'rack' => 'R-14',
+        ]);
+
+        $libraryWithDoc = $this->actingAs($admin)->get(route('library.index', ['rack' => 'R-14']));
+        $libraryWithDoc->assertOk();
+        $libraryWithDoc->assertSee('<option value="R-14"', false);
+        $libraryWithDoc->assertSee('DOC-R14-001');
+
+        $browseWithDoc = $this->actingAs($admin)->get(route('documents.racks', ['rack' => 'R-14']));
+        $browseWithDoc->assertOk();
+        $browseWithDoc->assertSee('Showing R-09 – R-14 of 14 racks');
+        $browseWithDoc->assertSee('DOC-R14-001');
+
+        // 3. Deleting unused R-13 in Settings removes it from Library and Browse by Rack
+        $racks = json_decode(Storage::disk('local')->get('settings/racks.json'), true);
+        $rack13 = collect($racks)->firstWhere('code', 'R-13');
+        $this->assertNotNull($rack13);
+
+        $this->actingAs($admin)->delete(route('settings.racks.destroy', $rack13['id']))
+            ->assertRedirect(route('settings.index'));
+
+        $libraryAfterDelete = $this->actingAs($admin)->get(route('library.index'));
+        $libraryAfterDelete->assertOk();
+        $libraryAfterDelete->assertDontSee('<option value="R-13"', false);
+        $libraryAfterDelete->assertSee('<option value="R-14"', false);
+    }
 }

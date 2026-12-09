@@ -56,7 +56,7 @@ class DocumentController extends Controller
     }
 
     /**
-     * Browse documents grouped by physical rack location (R-01 through R-12).
+     * Browse documents grouped by physical rack location.
      */
     public function browseByRack(Request $request)
     {
@@ -97,6 +97,9 @@ class DocumentController extends Controller
                 $rackStatusMap[$code] = 'Active';
             }
         }
+
+        natsort($rackCodes);
+        $rackCodes = array_values($rackCodes);
 
         $requestedRack = strtoupper(trim((string) $request->input('rack', $rackCodes[0] ?? 'R-01')));
         $selectedRack = in_array($requestedRack, $rackCodes, true) ? $requestedRack : ($rackCodes[0] ?? 'R-01');
@@ -319,8 +322,7 @@ class DocumentController extends Controller
             'unavailable' => ['count' => $unavailableDocuments, 'percent' => $unavailablePercent],
         ];
 
-        // Racks R-01 through R-12
-        $rackCodes = array_map(fn ($i) => sprintf('R-%02d', $i), range(1, 12));
+        $rackCodes = SettingController::getAllRackCodes();
         $rackCountsRaw = (clone $baseQuery)
             ->selectRaw('rack, COUNT(*) as total')
             ->whereIn('rack', $rackCodes)

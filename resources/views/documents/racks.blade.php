@@ -405,7 +405,7 @@
                                             data-content="{{ $doc->content ?: '-' }}"
                                             data-rack="{{ $doc->rack ?? '-' }}"
                                             data-notes="{{ $doc->notes ?? '-' }}"
-                                            data-file-name="{{ $doc->file_path ? basename($doc->file_path) : '' }}"
+                                            data-file-name="{{ $doc->file_path ? ($doc->original_filename ?: basename($doc->file_path)) : '' }}"
                                             data-view-url="{{ $doc->file_path ? route('documents.view', $doc->id) : '' }}"
                                             data-download-url="{{ $doc->file_path ? route('documents.download', $doc->id) : '' }}"
                                             data-edit-url="{{ route('documents.edit', $doc->id) }}"

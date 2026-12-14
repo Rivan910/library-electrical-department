@@ -247,7 +247,7 @@
                                         data-content="{{ $doc->content ?: '-' }}"
                                         data-rack="{{ $doc->rack ?? '-' }}"
                                         data-notes="{{ $doc->notes ?? '-' }}"
-                                        data-file-name="{{ $doc->file_path ? basename($doc->file_path) : '' }}"
+                                        data-file-name="{{ $doc->file_path ? ($doc->original_filename ?: basename($doc->file_path)) : '' }}"
                                         data-view-url="{{ $doc->file_path ? route('documents.view', $doc->id) : '' }}"
                                         data-download-url="{{ $doc->file_path ? route('documents.download', $doc->id) : '' }}"
                                         data-edit-url="{{ route('documents.edit', $doc->id) }}"
@@ -427,32 +427,29 @@
                                 onclick="document.getElementById('modalPdfInput').click();"
                                 style="padding:8px 12px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;"
                             >
-                                Ganti PDF
+                                Replace PDF
                             </button>
 
-                            <form id="modalPdfDeleteForm" method="POST" action="" onsubmit="return confirm('Hapus file PDF dari dokumen ini?');" style="margin:0;">
-                                @csrf
-                                @method('DELETE')
-                                <button
-                                    type="submit"
-                                    style="width:100%;padding:8px 12px;border-radius:9px;border:1px solid #FECACA;background:#FFFFFF;color:#DC2626;font-weight:700;font-size:12px;cursor:pointer;"
-                                >
-                                    Hapus PDF
-                                </button>
-                            </form>
+                            <button
+                                type="button"
+                                onclick="openDeletePdfModal()"
+                                style="width:100%;padding:8px 12px;border-radius:9px;border:1px solid #FECACA;background:#FFFFFF;color:#DC2626;font-weight:700;font-size:12px;cursor:pointer;"
+                            >
+                                Delete PDF
+                            </button>
                         </div>
                     @endif
                 </div>
 
                 <div id="modalFileEmpty" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                    <span style="color:#64748B;font-size:12.5px;">Belum ada file PDF</span>
+                    <span style="color:#64748B;font-size:12.5px;">No PDF file attached</span>
                     @if (auth()->check() && strtolower((string) auth()->user()->role) === 'admin')
                         <button
                             type="button"
                             onclick="document.getElementById('modalPdfInput').click();"
                             style="padding:7px 14px;border-radius:9px;border:1px solid #BFDBFE;background:#FFFFFF;color:#1D4ED8;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;"
                         >
-                            <i class="fas fa-plus" style="margin-right:4px;"></i>Tambah PDF
+                            <i class="fas fa-plus" style="margin-right:4px;"></i>Add PDF
                         </button>
                     @endif
                 </div>
@@ -537,6 +534,45 @@
                     class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm"
                 >
                     Delete Document
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- DELETE PDF CONFIRMATION MODAL -->
+<div id="deletePdfModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+        <div class="p-6">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-file-pdf text-lg"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Delete PDF?</h3>
+                    <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                        Are you sure you want to remove the attached PDF file from this document?
+                    </p>
+                    <p id="deletePdfModalFileName" class="mt-2 text-xs font-semibold text-slate-800 break-all"></p>
+                </div>
+            </div>
+        </div>
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button
+                type="button"
+                onclick="closeDeletePdfModal()"
+                class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+                Cancel
+            </button>
+            <form id="modalPdfDeleteForm" method="POST" action="" class="m-0">
+                @csrf
+                @method('DELETE')
+                <button
+                    type="submit"
+                    class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm"
+                >
+                    Delete PDF
                 </button>
             </form>
         </div>
@@ -652,6 +688,26 @@
         document.getElementById('deleteDocModal').classList.add('hidden');
     }
 
+    function openDeletePdfModal() {
+        const modal = document.getElementById('deletePdfModal');
+        const fileNameLabel = document.getElementById('deletePdfModalFileName');
+        const currentFileName = document.getElementById('modalFileName')?.textContent?.trim() || '';
+
+        if (fileNameLabel) {
+            fileNameLabel.textContent = currentFileName ? 'File: ' + currentFileName : '';
+        }
+        if (modal) {
+            modal.classList.remove('hidden');
+        }
+    }
+
+    function closeDeletePdfModal() {
+        const modal = document.getElementById('deletePdfModal');
+        if (modal) {
+            modal.classList.add('hidden');
+        }
+    }
+
     document.addEventListener('click', function () {
         closeFloatingActionMenu();
     });
@@ -662,6 +718,7 @@
         if (event.key === 'Escape') {
             closeFloatingActionMenu();
             closeDeleteModal();
+            closeDeletePdfModal();
             closeDocModal();
         }
     });

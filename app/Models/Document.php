@@ -20,6 +20,7 @@ class Document extends Model
         'physical_location',
         'revision',
         'file_path',
+        'original_filename',
         'notes',
     ];
 

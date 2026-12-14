@@ -516,6 +516,9 @@ class DocumentController extends Controller
         $contentValue = trim((string) ($validated['content'] ?? ''));
 
         $filePath = $this->storeUploadedDocumentFile($request);
+        $originalFilename = $request->hasFile('file')
+            ? $this->extractSafeOriginalFilename($request->file('file')->getClientOriginalName())
+            : null;
 
         $document = Document::create([
             'document_no'       => $validated['document_no'],
@@ -529,6 +532,7 @@ class DocumentController extends Controller
             'revision'          => ($validated['revision'] ?? null) ?: null,
             'notes'             => ($validated['notes'] ?? null) ?: null,
             'file_path'         => $filePath,
+            'original_filename' => $originalFilename,
         ]);
 
         try {
@@ -578,6 +582,9 @@ class DocumentController extends Controller
         $docDate = $validated['document_date'] ?? $validated['date'] ?? $document->date;
 
         $filePath = $this->storeUploadedDocumentFile($request, $document->file_path);
+        $originalFilename = $request->hasFile('file')
+            ? $this->extractSafeOriginalFilename($request->file('file')->getClientOriginalName())
+            : $document->original_filename;
 
         $document->update([
             'document_no'       => $validated['document_no'],
@@ -591,6 +598,7 @@ class DocumentController extends Controller
             'physical_location' => ($validated['physical_location'] ?? null) ?: null,
             'notes'             => ($validated['notes'] ?? null) ?: null,
             'file_path'         => $filePath,
+            'original_filename' => $originalFilename,
         ]);
 
         try {
@@ -635,10 +643,12 @@ class DocumentController extends Controller
     {
         $fullPath = $this->resolveSafePublicFilePath($document->file_path);
         $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
-        $fileName = preg_replace('/[^A-Za-z0-9._-]+/', '-', basename($fullPath));
+        $preferredName = $this->extractSafeOriginalFilename($document->original_filename);
+        $fileName = $preferredName ?? preg_replace('/[^A-Za-z0-9._-]+/', '-', basename($fullPath));
+        $asciiHeaderName = str_replace(['"', '\\', "\r", "\n"], '', (string) preg_replace('/[^\x20-\x7E]/', '_', $fileName));
 
         $headers = [
-            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+            'Content-Disposition' => 'inline; filename="' . ($asciiHeaderName !== '' ? $asciiHeaderName : basename($fullPath)) . '"',
             'X-Content-Type-Options' => 'nosniff',
         ];
 
@@ -656,15 +666,36 @@ class DocumentController extends Controller
     {
         $fullPath = $this->resolveSafePublicFilePath($document->file_path);
 
-        $extension = pathinfo($fullPath, PATHINFO_EXTENSION);
-        $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $document->document_no);
-        $downloadName = trim($safeBase, '-') !== ''
-            ? trim($safeBase, '-') . ($extension ? '.' . $extension : '')
-            : basename($fullPath);
+        $preferredName = $this->extractSafeOriginalFilename($document->original_filename);
+        if ($preferredName !== null) {
+            $asciiDownloadName = trim((string) preg_replace('/[^\x20-\x7E]/', '_', str_replace(['/', '\\', '%'], '_', $preferredName)));
+            $downloadName = $asciiDownloadName !== '' ? $asciiDownloadName : basename($fullPath);
+        } else {
+            $extension = pathinfo($fullPath, PATHINFO_EXTENSION);
+            $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $document->document_no);
+            $downloadName = trim($safeBase, '-') !== ''
+                ? trim($safeBase, '-') . ($extension ? '.' . $extension : '')
+                : basename($fullPath);
+        }
 
         return Storage::disk('public')->download($document->file_path, $downloadName, [
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * Normalize a client-supplied original filename, stripping any directory components or control chars.
+     */
+    private function extractSafeOriginalFilename(?string $rawName): ?string
+    {
+        $trimmed = trim(str_replace('\\', '/', (string) $rawName));
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $base = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', basename($trimmed)));
+
+        return $base !== '' && $base !== '.' && $base !== '..' ? mb_substr($base, 0, 255) : null;
     }
 
     /**
@@ -796,11 +827,12 @@ class DocumentController extends Controller
         ]);
 
         $document->file_path = $this->storeUploadedDocumentFile($request, $document->file_path);
+        $document->original_filename = $this->extractSafeOriginalFilename($request->file('file')->getClientOriginalName());
         $document->save();
 
         return redirect()
             ->back()
-            ->with('status', sprintf('File PDF untuk %s berhasil disimpan.', $document->document_no));
+            ->with('status', sprintf('PDF file for %s saved successfully.', $document->document_no));
     }
 
     /**
@@ -815,10 +847,11 @@ class DocumentController extends Controller
         }
 
         $document->file_path = null;
+        $document->original_filename = null;
         $document->save();
 
         return redirect()
             ->back()
-            ->with('status', sprintf('File PDF untuk %s berhasil dihapus.', $document->document_no));
+            ->with('status', sprintf('PDF file for %s removed successfully.', $document->document_no));
     }
 }

@@ -210,7 +210,7 @@
                             @if($document->file_path)
                                 <a href="{{ route('documents.view', $document->id) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition">
                                     <i class="far fa-file-pdf"></i>
-                                    <span>Current: {{ basename($document->file_path) }}</span>
+                                    <span>Current: {{ $document->original_filename ?: basename($document->file_path) }}</span>
                                 </a>
                             @endif
                         </div>

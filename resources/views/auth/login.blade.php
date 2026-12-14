@@ -1,67 +1,435 @@
-<x-guest-layout>
-    <!-- Session Status -->
-    <x-auth-session-status class="mb-4" :status="session('status')" />
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
-    <form method="POST" action="{{ route('login') }}" style="display: flex; flex-direction: column; gap: 20px;">
-        @csrf
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <!-- Username Address -->
-        <div>
-            <div style="position: relative; display: flex; align-items: center; width: 100%;">
-                <div style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, 0.8); pointer-events: none; z-index: 10;">
-                    <i class="fas fa-user text-sm"></i>
-                </div>
-                <input id="username" 
-                       type="text" 
-                       name="username" 
-                       value="{{ old('username') }}" 
-                       required 
-                       autofocus 
-                       autocomplete="username"
-                       placeholder="Username"
-                       style="width: 100%; box-sizing: border-box; padding-left: 46px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; background-color: rgba(255, 255, 255, 0.15) !important; border: 1px solid rgba(255, 255, 255, 0.4) !important; border-radius: 12px !important; color: #ffffff !important; outline: none !important; font-size: 14px; box-shadow: none !important;" />
+    <title>Sign In - Library Electrical P611</title>
+
+    <link rel="icon" type="image/png" href="{{ asset('images/Logo_Indocement.png') }}?v=3">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('images/Logo_Indocement.png') }}?v=3">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        @keyframes alertFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pillarTextFade {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .alert-enter {
+            animation: alertFadeIn 0.2s ease-out both;
+        }
+
+        .pillar-text-animate {
+            animation: pillarTextFade 0.25s ease-out both;
+        }
+
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-white text-slate-900 antialiased">
+    <div class="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2">
+        <!-- LEFT PANEL (50%): Workshop Facility & Bottom-Aligned System Identity -->
+        <aside class="hidden lg:flex relative flex-col justify-end overflow-hidden min-h-screen bg-[#0B2447] text-white">
+            <!-- Full-Bleed Workshop P611 Photo -->
+            <img
+                src="{{ asset('images/workshop-electrical-p611.jpg') }}?v=4"
+                alt="Workshop Electrical Department P611"
+                class="absolute inset-0 w-full h-full object-cover object-center"
+            >
+            <!-- Directional Gradient Overlay: Clear Top/Middle for Building Sign, Dark Bottom for Text -->
+            <div
+                class="absolute inset-0"
+                style="background: linear-gradient(to top, rgba(7, 25, 51, 0.96) 0%, rgba(11, 36, 71, 0.85) 38%, rgba(11, 36, 71, 0.2) 70%);"
+                aria-hidden="true"
+            ></div>
+
+            <!-- Top-Left Flush Logo Tab -->
+            <div class="absolute top-0 left-0 z-10 bg-white rounded-br-2xl px-5 py-3.5 shadow-md">
+                <img
+                    src="{{ asset('images/logo-indocement-sidebar.png') }}?v=1"
+                    alt="Logo Indocement Tiga Roda"
+                    class="h-14 w-auto object-contain block"
+                >
             </div>
-            <x-input-error :messages="$errors->get('username')" class="mt-1 text-red-300 text-xs" />
-        </div>
 
-        <!-- Password -->
-        <div>
-            <div style="position: relative; display: flex; align-items: center; width: 100%;" x-data="{ show: false }">
-                <div style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, 0.8); pointer-events: none; z-index: 10;">
-                    <i class="fas fa-lock text-sm"></i>
+            <!-- Bottom-Left: Typographic Contrast & Tactile Pillar Tabs -->
+            <div class="relative z-10 px-10 xl:px-14 pb-12 max-w-xl">
+                <div class="flex items-center gap-3 mb-3">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#F59E0B] text-[#071933] text-xs font-extrabold tracking-wider uppercase shadow-sm">
+                        P611
+                    </span>
+                    <span class="text-xs font-semibold tracking-widest uppercase text-white/80">
+                        Electrical Department
+                    </span>
                 </div>
-                <input :type="show ? 'text' : 'password'" 
-                       id="password" 
-                       name="password" 
-                       required 
-                       autocomplete="current-password"
-                       placeholder="Password"
-                       style="width: 100%; box-sizing: border-box; padding-left: 46px; padding-right: 46px; padding-top: 12px; padding-bottom: 12px; background-color: rgba(255, 255, 255, 0.15) !important; border: 1px solid rgba(255, 255, 255, 0.4) !important; border-radius: 12px !important; color: #ffffff !important; outline: none !important; font-size: 14px; box-shadow: none !important;" />
-            
-                <button type="button" @click="show = !show" style="position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, 0.8); background: none; border: none; cursor: pointer; z-index: 10;">
-                    <i class="fas text-sm" :class="show ? 'fa-eye' : 'fa-eye-slash'"></i>
-                </button>
+
+                <h1 class="text-4xl xl:text-[44px] tracking-tight leading-[1.12] text-white">
+                    <span class="font-light text-white/95 block">Workshop</span>
+                    <span class="font-extrabold text-white block">Technical Library</span>
+                </h1>
+
+                <!-- Tactile Interactive Pillar Strip (Auto-Cycle 3.5s + Hover/Click) -->
+                <div class="mt-6 max-w-md" id="pillarSection">
+                    <div
+                        id="pillarStrip"
+                        class="inline-flex items-center gap-1.5 text-xs tracking-widest uppercase"
+                    >
+                        <button
+                            type="button"
+                            data-pillar-idx="0"
+                            class="pillar-tab px-3 py-1.5 rounded-lg transition-all duration-200 cursor-pointer focus:outline-none bg-white/15 backdrop-blur-md text-white font-semibold border border-white/25 shadow-sm"
+                        >FIND</button>
+                        <span class="text-white/40 select-none px-0.5">|</span>
+                        <button
+                            type="button"
+                            data-pillar-idx="1"
+                            class="pillar-tab px-3 py-1.5 rounded-lg transition-all duration-200 cursor-pointer focus:outline-none text-slate-200 hover:text-white hover:bg-white/10 font-medium border border-transparent"
+                        >ACCESS</button>
+                        <span class="text-white/40 select-none px-0.5">|</span>
+                        <button
+                            type="button"
+                            data-pillar-idx="2"
+                            class="pillar-tab px-3 py-1.5 rounded-lg transition-all duration-200 cursor-pointer focus:outline-none text-slate-200 hover:text-white hover:bg-white/10 font-medium border border-transparent"
+                        >USE</button>
+                    </div>
+
+                    <div class="mt-3.5 w-fit max-w-md">
+                        <p
+                            id="pillarText"
+                            class="text-sm leading-relaxed text-slate-100 min-h-[2.75rem] pillar-text-animate"
+                        >
+                            Cari manual teknis, wiring diagram, dan dokumen vendor berdasarkan nomor atau kata kunci.
+                        </p>
+
+                        <!-- Amber Accent Line Matching Text Width -->
+                        <div class="w-full h-1 rounded-full bg-[#F59E0B] mt-4" aria-hidden="true"></div>
+                    </div>
+                </div>
             </div>
-            <x-input-error :messages="$errors->get('password')" class="mt-1 text-red-300 text-xs" />
-        </div>
+        </aside>
 
-        <!-- Remember Me -->
-        <div style="display: flex; align-items: center; justify-content: flex-start; font-size: 12px; color: white; padding-top: 4px;">
-            <label for="remember_me" class="inline-flex items-center cursor-pointer">
-                <input id="remember_me" 
-                       type="checkbox" 
-                       name="remember" 
-                       style="background-color: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.4);"
-                       class="rounded text-blue-500 shadow-sm focus:ring-blue-400 focus:ring-offset-transparent w-4 h-4">
-                <span class="ml-2 text-white/90">Remember me</span>
-            </label>
-        </div>
+        <!-- RIGHT PANEL (50%): Precision Login Form -->
+        <main class="flex flex-col min-h-screen bg-white">
+            <!-- Top 3-Color Dashboard Accent Bar (#1D4ED8 -> #10B981 -> #F59E0B) -->
+            <div class="h-1.5 w-full flex shrink-0" aria-hidden="true">
+                <div class="flex-1 bg-[#1D4ED8]"></div>
+                <div class="flex-1 bg-[#10B981]"></div>
+                <div class="flex-1 bg-[#F59E0B]"></div>
+            </div>
 
-        <!-- Log In Button -->
-        <div style="padding-top: 12px;">
-            <button type="submit" style="width: 100%; box-sizing: border-box; padding: 12px 16px; background-color: #3b82f6 !important; border: none; border-radius: 12px; color: white; font-weight: bold; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-                LOG IN
-            </button>
-        </div>
-    </form>
-</x-guest-layout>
+            <!-- Compact Mobile Brand Strip (< lg) -->
+            <div class="lg:hidden flex items-center justify-between px-6 py-4 bg-[#0B2447] text-white">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white rounded-lg p-1.5 shrink-0">
+                        <img
+                            src="{{ asset('images/logo-indocement-sidebar.png') }}?v=1"
+                            alt="Logo Indocement Tiga Roda"
+                            class="h-8 w-auto object-contain"
+                        >
+                    </div>
+                    <div>
+                        <div class="text-sm font-extrabold leading-tight">Workshop Technical Library</div>
+                        <div class="text-[10px] font-semibold tracking-wider text-sky-300 uppercase">P611 &bull; Electrical Dept</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Area Centered Vertically -->
+            <div class="flex-1 flex items-center justify-center py-10">
+                <div class="max-w-md w-full mx-auto px-8">
+                    <!-- Header (Focused Directly on Main Title) -->
+                    <div>
+                        <h2 class="text-3xl font-extrabold tracking-tight text-[#0F172A]">
+                            Library Electrical P611
+                        </h2>
+                        <p class="text-sm text-slate-500 mt-1.5 mb-8">
+                            Sign in to access technical documents, rack locations, and digital files.
+                        </p>
+                    </div>
+
+                    <!-- Session Status -->
+                    @if (session('status'))
+                        <div class="alert-enter mb-5 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium rounded-lg p-3 flex items-start gap-2.5">
+                            <i class="fas fa-info-circle mt-0.5 shrink-0 text-[#1D4ED8]"></i>
+                            <span>{{ session('status') }}</span>
+                        </div>
+                    @endif
+
+                    <!-- Clean Validation Error Alert -->
+                    @if ($errors->any())
+                        <div class="alert-enter mb-5 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-lg p-3 flex items-start gap-2.5" role="alert">
+                            <i class="fas fa-exclamation-circle mt-0.5 shrink-0 text-rose-600"></i>
+                            <div class="space-y-1">
+                                @foreach ($errors->all() as $error)
+                                    <div>{{ $error }}</div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    <form id="loginForm" method="POST" action="{{ route('login') }}" class="space-y-5">
+                        @csrf
+
+                        <!-- Username -->
+                        <div>
+                            <label for="username" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Username
+                            </label>
+                            <div class="group relative flex items-center rounded-lg border {{ $errors->has('username') ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300 bg-slate-50' }} focus-within:bg-white focus-within:border-[#1D4ED8] focus-within:ring-2 focus-within:ring-[#1D4ED8]/15 transition-all">
+                                <span class="pl-3.5 text-slate-400 group-focus-within:text-[#1D4ED8] transition-colors pointer-events-none">
+                                    <i class="far fa-user text-sm"></i>
+                                </span>
+                                <input
+                                    id="username"
+                                    type="text"
+                                    name="username"
+                                    value="{{ old('username') }}"
+                                    required
+                                    autofocus
+                                    autocomplete="username"
+                                    placeholder="Enter your username"
+                                    class="w-full bg-transparent border-0 py-2.5 pl-3 pr-9 text-sm font-medium text-slate-900 placeholder-slate-400 focus:ring-0 focus:outline-none"
+                                >
+                                <button
+                                    type="button"
+                                    id="clearUsernameBtn"
+                                    aria-label="Clear username"
+                                    class="{{ old('username') ? '' : 'hidden' }} absolute right-2.5 w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 inline-flex items-center justify-center text-sm font-bold transition-colors"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Password -->
+                        <div>
+                            <label for="password" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Password
+                            </label>
+                            <div class="group relative flex items-center rounded-lg border {{ $errors->has('password') ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300 bg-slate-50' }} focus-within:bg-white focus-within:border-[#1D4ED8] focus-within:ring-2 focus-within:ring-[#1D4ED8]/15 transition-all">
+                                <span class="pl-3.5 text-slate-400 group-focus-within:text-[#1D4ED8] transition-colors pointer-events-none">
+                                    <i class="fas fa-lock text-sm"></i>
+                                </span>
+                                <input
+                                    id="password"
+                                    type="password"
+                                    name="password"
+                                    required
+                                    autocomplete="current-password"
+                                    placeholder="Enter your password"
+                                    class="w-full bg-transparent border-0 py-2.5 pl-3 pr-10 text-sm font-medium text-slate-900 placeholder-slate-400 focus:ring-0 focus:outline-none"
+                                >
+                                <button
+                                    type="button"
+                                    id="togglePasswordBtn"
+                                    aria-label="Show or hide password"
+                                    class="absolute right-2.5 w-7 h-7 rounded-md text-slate-400 hover:text-[#1D4ED8] hover:bg-slate-200/60 inline-flex items-center justify-center transition-colors"
+                                >
+                                    <i id="togglePasswordIcon" class="far fa-eye-slash text-sm"></i>
+                                </button>
+                            </div>
+                            <p
+                                id="capsLockWarning"
+                                class="hidden mt-1.5 text-[11px] font-semibold text-amber-600 flex items-center gap-1.5"
+                            >
+                                <i class="fas fa-exclamation-triangle text-[10px]"></i>
+                                <span>Caps Lock aktif</span>
+                            </p>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="mt-6">
+                            <button
+                                id="signInBtn"
+                                type="submit"
+                                class="bg-[#1D4ED8] hover:bg-[#1E40AF] active:scale-[0.99] transition-all text-white font-semibold py-2.5 rounded-lg w-full shadow-sm inline-flex items-center justify-center gap-2 text-sm disabled:opacity-75 disabled:cursor-not-allowed"
+                            >
+                                <i id="signInSpinner" class="fas fa-circle-notch fa-spin hidden text-xs"></i>
+                                <span id="signInBtnText">Sign In</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const usernameInput = document.getElementById('username');
+            const clearUsernameBtn = document.getElementById('clearUsernameBtn');
+            const passwordInput = document.getElementById('password');
+            const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+            const togglePasswordIcon = document.getElementById('togglePasswordIcon');
+            const capsLockWarning = document.getElementById('capsLockWarning');
+            const loginForm = document.getElementById('loginForm');
+            const signInBtn = document.getElementById('signInBtn');
+            const signInSpinner = document.getElementById('signInSpinner');
+            const signInBtnText = document.getElementById('signInBtnText');
+
+            // Tactile Interactive Pillar Strip (3.5s Auto-Cycle + Hover/Click)
+            const pillarTabs = Array.from(document.querySelectorAll('.pillar-tab'));
+            const pillarText = document.getElementById('pillarText');
+            const pillarSection = document.getElementById('pillarSection');
+
+            const pillarDescriptions = [
+                'Cari manual teknis, wiring diagram, dan dokumen vendor berdasarkan nomor atau kata kunci.',
+                'Pantau status ketersediaan dokumen fisik serta titik lokasi rak penyimpanan secara akurat.',
+                'Unduh salinan digital PDF, DOCX, maupun XLSX siap pakai langsung dari sistem.',
+            ];
+
+            if (pillarTabs.length && pillarText) {
+                let currentPillarIdx = 0;
+                let autoCycleTimer = null;
+                let isPaused = false;
+
+                const activeTabClasses = ['bg-white/15', 'backdrop-blur-md', 'text-white', 'font-semibold', 'border-white/25', 'shadow-sm'];
+                const inactiveTabClasses = ['text-slate-200', 'hover:text-white', 'hover:bg-white/10', 'font-medium', 'border-transparent'];
+
+                function setPillar(idx) {
+                    currentPillarIdx = idx % pillarDescriptions.length;
+
+                    pillarTabs.forEach(function (tab, i) {
+                        const isActive = i === currentPillarIdx;
+                        tab.classList.remove(...(isActive ? inactiveTabClasses : activeTabClasses));
+                        tab.classList.add(...(isActive ? activeTabClasses : inactiveTabClasses));
+                    });
+
+                    pillarText.textContent = pillarDescriptions[currentPillarIdx];
+                    pillarText.classList.remove('pillar-text-animate');
+                    void pillarText.offsetWidth;
+                    pillarText.classList.add('pillar-text-animate');
+                }
+
+                function startAutoCycle() {
+                    if (autoCycleTimer) clearInterval(autoCycleTimer);
+                    autoCycleTimer = window.setInterval(function () {
+                        if (!isPaused) {
+                            setPillar((currentPillarIdx + 1) % pillarDescriptions.length);
+                        }
+                    }, 3500);
+                }
+
+                pillarTabs.forEach(function (tab) {
+                    const idx = parseInt(tab.getAttribute('data-pillar-idx') || '0', 10);
+
+                    tab.addEventListener('mouseenter', function () {
+                        isPaused = true;
+                        setPillar(idx);
+                    });
+
+                    tab.addEventListener('click', function () {
+                        isPaused = false;
+                        setPillar(idx);
+                        startAutoCycle();
+                    });
+                });
+
+                if (pillarSection) {
+                    pillarSection.addEventListener('mouseleave', function () {
+                        isPaused = false;
+                        startAutoCycle();
+                    });
+                }
+
+                startAutoCycle();
+            }
+
+            // Quick clear username button
+            if (usernameInput && clearUsernameBtn) {
+                const syncClearButton = function () {
+                    clearUsernameBtn.classList.toggle('hidden', usernameInput.value.length === 0);
+                };
+
+                syncClearButton();
+                usernameInput.addEventListener('input', syncClearButton);
+                clearUsernameBtn.addEventListener('click', function () {
+                    usernameInput.value = '';
+                    syncClearButton();
+                    usernameInput.focus();
+                });
+            }
+
+            // Show / hide password toggle
+            if (togglePasswordBtn && passwordInput && togglePasswordIcon) {
+                togglePasswordBtn.addEventListener('click', function () {
+                    const isHidden = passwordInput.type === 'password';
+                    passwordInput.type = isHidden ? 'text' : 'password';
+                    togglePasswordIcon.classList.toggle('fa-eye-slash', !isHidden);
+                    togglePasswordIcon.classList.toggle('fa-eye', isHidden);
+                });
+            }
+
+            // Caps Lock detection
+            function updateCapsLockState(event) {
+                if (!capsLockWarning || typeof event.getModifierState !== 'function') {
+                    return;
+                }
+                const isCapsOn = event.getModifierState('CapsLock');
+                capsLockWarning.classList.toggle('hidden', !isCapsOn);
+            }
+
+            [usernameInput, passwordInput].forEach(function (input) {
+                if (!input) return;
+                input.addEventListener('keydown', updateCapsLockState);
+                input.addEventListener('keyup', updateCapsLockState);
+            });
+
+            // Submit loading state & double-submit prevention
+            if (loginForm && signInBtn) {
+                loginForm.addEventListener('submit', function () {
+                    signInBtn.disabled = true;
+                    if (signInSpinner) {
+                        signInSpinner.classList.remove('hidden');
+                    }
+                    if (signInBtnText) {
+                        signInBtnText.textContent = 'Memverifikasi akses...';
+                    }
+                });
+            }
+        });
+
+        // Reload fresh CSRF token if browser restores login page from bfcache
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+    </script>
+</body>
+
+</html>

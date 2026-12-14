@@ -74,13 +74,13 @@ class ViewerRoleAccessTest extends TestCase
             'lastSyncedAt' => null,
         ]);
 
-        $dashboardView->assertSee('Belum ada file PDF', false);
+        $dashboardView->assertSee('No PDF file attached', false);
         $dashboardView->assertSee('Open / View PDF', false);
         $dashboardView->assertSee('Download File', false);
         $dashboardView->assertDontSee('Reports', false);
-        $dashboardView->assertDontSee('Tambah PDF', false);
-        $dashboardView->assertDontSee('Ganti PDF', false);
-        $dashboardView->assertDontSee('Hapus PDF', false);
+        $dashboardView->assertDontSee('Add PDF', false);
+        $dashboardView->assertDontSee('Replace PDF', false);
+        $dashboardView->assertDontSee('Delete PDF', false);
         $dashboardView->assertDontSee('Edit Document', false);
         $dashboardView->assertDontSee('Delete Document', false);
         $dashboardView->assertDontSee('Add Document', false);
@@ -114,9 +114,9 @@ class ViewerRoleAccessTest extends TestCase
             'lastSyncedAt' => null,
         ]);
 
-        $dashboardView->assertSee('Tambah PDF', false);
-        $dashboardView->assertSee('Ganti PDF', false);
-        $dashboardView->assertSee('Hapus PDF', false);
+        $dashboardView->assertSee('Add PDF', false);
+        $dashboardView->assertSee('Replace PDF', false);
+        $dashboardView->assertSee('Delete PDF', false);
         $dashboardView->assertSee('Edit Document', false);
         $dashboardView->assertSee('Add Document', false);
         $dashboardView->assertSee('Reports', false);

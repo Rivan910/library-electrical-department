@@ -58,12 +58,37 @@ class DocumentUploadTest extends TestCase
         $document = Document::where('document_no', 'EL-PDF-001')->first();
         $this->assertNotNull($document);
         $this->assertNotNull($document->file_path);
+        $this->assertSame('wiring-diagram.pdf', $document->original_filename);
+        $this->assertNotSame('documents/wiring-diagram.pdf', $document->file_path);
         $this->assertStringStartsWith('documents/', $document->file_path);
         Storage::disk('public')->assertExists($document->file_path);
 
         $viewResponse = $this->actingAs($user)->get(route('documents.view', $document));
         $viewResponse->assertOk();
         $viewResponse->assertHeader('Content-Type', 'application/pdf');
+
+        $downloadResponse = $this->actingAs($user)->get(route('documents.download', $document));
+        $downloadResponse->assertOk();
+        $this->assertStringContainsString(
+            'wiring-diagram.pdf',
+            (string) $downloadResponse->headers->get('Content-Disposition')
+        );
+
+        // Replace PDF via modal uploadPdf -> updates original_filename to Profile.pdf
+        $replacementPdf = UploadedFile::fake()->create('Profile.pdf', 128, 'application/pdf');
+        $this->actingAs($user)->post(route('documents.pdf.upload', $document), [
+            'file' => $replacementPdf,
+        ])->assertRedirect();
+
+        $document->refresh();
+        $this->assertSame('Profile.pdf', $document->original_filename);
+        $this->assertNotNull($document->file_path);
+
+        // Delete PDF -> clears both file_path and original_filename
+        $this->actingAs($user)->delete(route('documents.pdf.delete', $document))->assertRedirect();
+        $document->refresh();
+        $this->assertNull($document->file_path);
+        $this->assertNull($document->original_filename);
     }
 
     public function test_invalid_file_extension_is_rejected_on_upload(): void

@@ -61,9 +61,9 @@
 </head>
 
 <body class="min-h-screen bg-white text-slate-900 antialiased">
-    <div class="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2">
-        <!-- LEFT PANEL (50%): Workshop Facility & Bottom-Aligned System Identity -->
-        <aside class="hidden lg:flex relative flex-col justify-end overflow-hidden min-h-screen bg-[#0B2447] text-white">
+    <div class="min-h-screen w-full flex flex-col lg:flex-row">
+        <!-- LEFT PANEL (58%): Workshop Facility & Bottom-Aligned System Identity -->
+        <aside class="hidden lg:flex lg:w-[58%] relative flex-col justify-end overflow-hidden min-h-screen bg-[#0B2447] text-white">
             <!-- Full-Bleed Workshop P611 Photo -->
             <img
                 src="{{ asset('images/workshop-electrical-p611.jpg') }}?v=4"
@@ -87,7 +87,7 @@
             </div>
 
             <!-- Bottom-Left: Typographic Contrast & Tactile Pillar Tabs -->
-            <div class="relative z-10 px-10 xl:px-14 pb-12 max-w-xl">
+            <div class="relative z-10 px-10 xl:px-14 pb-12 max-w-2xl">
                 <div class="flex items-center gap-3 mb-3">
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#F59E0B] text-[#071933] text-xs font-extrabold tracking-wider uppercase shadow-sm">
                         P611
@@ -97,9 +97,9 @@
                     </span>
                 </div>
 
-                <h1 class="text-4xl xl:text-[44px] tracking-tight leading-[1.12] text-white">
-                    <span class="font-light text-white/95 block">Workshop</span>
-                    <span class="font-extrabold text-white block">Technical Library</span>
+                <h1 class="text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight leading-[1.08] text-white">
+                    <span class="block">Workshop</span>
+                    <span class="block">Technical Library</span>
                 </h1>
 
                 <!-- Tactile Interactive Pillar Strip (Auto-Cycle 3.5s + Hover/Click) -->
@@ -142,8 +142,8 @@
             </div>
         </aside>
 
-        <!-- RIGHT PANEL (50%): Precision Login Form -->
-        <main class="flex flex-col min-h-screen bg-white">
+        <!-- RIGHT PANEL (42%): Precision Login Form -->
+        <main class="w-full lg:w-[42%] flex flex-col min-h-screen bg-white">
             <!-- Top 3-Color Dashboard Accent Bar (#1D4ED8 -> #10B981 -> #F59E0B) -->
             <div class="h-1.5 w-full flex shrink-0" aria-hidden="true">
                 <div class="flex-1 bg-[#1D4ED8]"></div>

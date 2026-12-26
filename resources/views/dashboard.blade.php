@@ -62,20 +62,6 @@
         </div>
     </header>
 
-    @if (session('success') || session('status'))
-        <div style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
-            <i class="fas fa-check-circle" style="color: #059669; font-size: 16px;"></i>
-            <span>{{ session('success') ?? session('status') }}</span>
-        </div>
-    @endif
-
-    @if (session('warning'))
-        <div style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #FDE68A; background: #FFFBEB; color: #92400E; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
-            <i class="fas fa-exclamation-triangle" style="color: #D97706; font-size: 16px;"></i>
-            <span>{{ session('warning') }}</span>
-        </div>
-    @endif
-
     <!-- 3 SUMMARY KPI CARDS -->
     <section class="wtl-kpi-grid">
         <div class="wtl-kpi-card wtl-kpi-blue">
@@ -111,6 +97,30 @@
             </div>
         </div>
     </section>
+    
+    @if (session('success') || session('status'))
+        <div class="auto-hide-alert" style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
+            <i class="fas fa-check-circle" style="color: #059669; font-size: 16px;"></i>
+            <span>{{ session('success') ?? session('status') }}</span>
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div class="auto-hide-alert" style="margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #FDE68A; background: #FFFBEB; color: #92400E; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
+            <i class="fas fa-exclamation-triangle" style="color: #D97706; font-size: 16px;"></i>
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
+    
+    <script>
+        setTimeout(() => {
+            document.querySelectorAll('.auto-hide-alert').forEach(el => {
+                el.style.transition = 'opacity 0.5s ease';
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 500);
+            });
+        }, 4000);
+    </script>
 
     <!-- DOCUMENT REPOSITORY CARD -->
     <section class="wtl-repo-card">

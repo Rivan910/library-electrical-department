@@ -1147,11 +1147,28 @@
                             </form>
                         </div>
                     @endif
+                    
+                    <style>
+    .wtl-users-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .wtl-users-table {
+        width: 100%;
+        min-width: 600px;
+        border-collapse: collapse;
+    }
+    .wtl-users-table th,
+    .wtl-users-table td {
+        white-space: nowrap;
+    }
+</style>
 
                     <!-- Clean 4-Column Users Table -->
                     <div class="mt-6 rounded-2xl border border-slate-200/80 overflow-hidden">
-                        <div class="overflow-x-auto">
-                            <table class="table-fixed w-full text-left border-collapse">
+                        <div class="wtl-users-table-wrap">
+                            <table class="wtl-users-table text-left">
                                 <thead class="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                     <tr>
                                         <th class="py-3 px-5 w-[34%] text-left">NAME</th>

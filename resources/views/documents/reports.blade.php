@@ -108,10 +108,47 @@
                 </div>
             </div>
 
+            <style>
+    .wtl-report-filter-row {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+    }
+    .wtl-report-filter-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        width: 100%;
+        min-width: 0;
+    }
+    .wtl-report-filter-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        width: 100%;
+        flex-shrink: 0;
+    }
+    @media (min-width: 768px) {
+        .wtl-report-filter-row {
+            flex-direction: row;
+            align-items: flex-end;
+        }
+        .wtl-report-filter-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            flex: 1;
+        }
+        .wtl-report-filter-actions {
+            width: auto;
+        }
+    }
+</style>
+            
             <!-- Filter Controls Box -->
             <form method="GET" action="{{ route('documents.reports') }}" class="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 mt-4">
-                <div class="flex flex-wrap lg:flex-nowrap items-end gap-3 w-full">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-0">
+                <div class="wtl-report-filter-row">
+                    <div class="wtl-report-filter-grid">
                         <div class="min-w-0">
                             <label class="block text-[11px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5">DATE RANGE</label>
                             <select name="date_range" class="w-full h-10 px-3 bg-white border border-slate-200/90 rounded-xl text-xs font-medium text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 truncate">
@@ -144,7 +181,7 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="wtl-report-filter-actions">
                         <a
                             href="{{ route('documents.reports') }}"
                             class="h-10 px-3.5 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"

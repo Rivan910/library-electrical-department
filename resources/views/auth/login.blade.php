@@ -57,13 +57,51 @@
         input[type="password"]::-ms-clear {
             display: none !important;
         }
+        
+/* Aturan default (Desktop & HP): tampilkan panel gambar */
+.wtl-login-aside {
+    display: flex !important;
+}
+
+/* Khusus tampilan HP (lebar < 1024px) — meniru proporsi drasbp611 */
+@media (max-width: 1023px) {
+.wtl-login-aside {
+        height: 530px !important;
+        min-height: 530px !important;
+        max-height: 530px !important;
+        padding-top: 280px !important;
+        padding-bottom: 12px !important;
+        justify-content: flex-end !important;
+    }
+    .wtl-login-aside h1 {
+        font-size: 30px !important;
+        line-height: 1.15 !important;
+    }
+    /* Kunci tinggi teks deskripsi setara 3 baris agar judul tidak naik turun */
+    .wtl-login-aside p {
+        min-height: 4.5em !important;
+    }
+    .wtl-login-aside img[alt*="Indocement"] {
+        height: 40px !important;
+    }
+/* Rapikan ruang kosong di area form login pada HP */
+    aside.wtl-login-aside + main {
+        min-height: auto !important;
+    }
+    aside.wtl-login-aside + main > div.flex-1 {
+        padding-top: 2rem !important;
+        padding-bottom: 2.5rem !important;
+        align-items: flex-start !important;
+    }
+}
+        
     </style>
 </head>
 
 <body class="min-h-screen bg-white text-slate-900 antialiased">
     <div class="min-h-screen w-full flex flex-col lg:flex-row">
         <!-- LEFT PANEL (58%): Workshop Facility & Bottom-Aligned System Identity -->
-        <aside class="hidden lg:flex lg:w-[58%] relative flex-col justify-end overflow-hidden min-h-screen bg-[#0B2447] text-white">
+        <aside class="wtl-login-aside lg:flex lg:w-[58%] relative flex-col justify-end overflow-hidden bg-[#0B2447] text-white">
             <!-- Full-Bleed Workshop P611 Photo -->
             <img
                 src="{{ asset('images/workshop-electrical-p611.jpg') }}?v=4"
@@ -152,7 +190,7 @@
             </div>
 
             <!-- Compact Mobile Brand Strip (< lg) -->
-            <div class="lg:hidden flex items-center justify-between px-6 py-4 bg-[#0B2447] text-white">
+            <div style="display: none !important;" class="lg:hidden flex items-center justify-between px-6 py-4 bg-[#0B2447] text-white">
                 <div class="flex items-center gap-3">
                     <div class="bg-white rounded-lg p-1.5 shrink-0">
                         <img
